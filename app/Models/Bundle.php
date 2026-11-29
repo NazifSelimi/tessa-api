@@ -74,6 +74,7 @@ class Bundle extends Model
     /**
      * Reward steps, smallest first: [{min, free, percent, gift, gift_qty, gift_ids}].
      * percent: this much off every counted unit (pick any 3 masks, 10% off).
+     * unit_price: every counted unit costs this from this step (3 brushes = 950 each).
      * gift: the stylist picks gift_qty units from the offer's gift list.
      * gift_ids: this step's own gifts, one of each (e.g. 30 tubes = brush).
      */
@@ -86,6 +87,7 @@ class Bundle extends Model
             'min' => (int) $tier['min'],
             'free' => max(0, (int) ($tier['free'] ?? 0)),
             'percent' => min(100, max(0, (float) ($tier['percent'] ?? 0))),
+            'unit_price' => max(0, (float) ($tier['unit_price'] ?? 0)),
             'gift' => (bool) ($tier['gift'] ?? false),
             'gift_qty' => max(1, (int) ($tier['gift_qty'] ?? 1)),
             'gift_ids' => array_values(array_map('strval', $tier['gift_ids'] ?? [])),

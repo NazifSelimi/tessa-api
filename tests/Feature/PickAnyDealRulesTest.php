@@ -84,6 +84,18 @@ class PickAnyDealRulesTest extends TestCase
     }
 
     #[Test]
+    public function a_step_can_set_a_price_per_piece()
+    {
+        $brush = $this->product(['stylist_price' => 1090]);
+        $this->deal(['tiers' => [['min' => 1, 'unit_price' => 1050], ['min' => 3, 'unit_price' => 950]]], [
+            $brush->id => ['quantity' => 1, 'is_bonus' => false, 'bonus_quantity' => 0],
+        ]);
+
+        $this->assertEquals(40, $this->quote([$brush->id => 1])['bundleDiscount']);
+        $this->assertEquals(3 * 140, $this->quote([$brush->id => 3])['bundleDiscount']);
+    }
+
+    #[Test]
     public function a_step_can_give_several_units_of_the_gift()
     {
         $shampoo = $this->product();
