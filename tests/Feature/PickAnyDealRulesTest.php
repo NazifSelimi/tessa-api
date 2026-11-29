@@ -69,6 +69,21 @@ class PickAnyDealRulesTest extends TestCase
     }
 
     #[Test]
+    public function a_step_can_take_a_percent_off_any_picked_shades()
+    {
+        $gold = $this->product(['stylist_price' => 400]);
+        $blue = $this->product(['stylist_price' => 600]);
+        $this->deal(['tiers' => [['min' => 3, 'percent' => 10]]], [
+            $gold->id => ['quantity' => 1, 'is_bonus' => false, 'bonus_quantity' => 0],
+            $blue->id => ['quantity' => 1, 'is_bonus' => false, 'bonus_quantity' => 0],
+        ]);
+
+        $this->assertEquals(0, $this->quote([$gold->id => 1, $blue->id => 1])['bundleDiscount']);
+        // Any mix of the listed shades: 2 × 400 + 1 × 600 = 1400, 10% off.
+        $this->assertEquals(140, $this->quote([$gold->id => 2, $blue->id => 1])['bundleDiscount']);
+    }
+
+    #[Test]
     public function a_step_can_give_several_units_of_the_gift()
     {
         $shampoo = $this->product();

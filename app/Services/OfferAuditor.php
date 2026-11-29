@@ -212,7 +212,7 @@ class OfferAuditor
 
         $rows = [];
         foreach ($tiers as $tier) {
-            $row = $this->row($deal, $audience, "{$tier['min']} pcs" . ($tier['free'] ? " +{$tier['free']} free" : '')
+            $row = $this->row($deal, $audience, "{$tier['min']} pcs" . ($tier['free'] ? " +{$tier['free']} free" : '') . ($tier['percent'] ? " -{$tier['percent']}%" : '')
                 . ($tier['gift'] || $tier['gift_ids'] ? ' + gift' : ''));
             $row['notes'][] = "counted shade: {$shade->name}";
 
@@ -253,7 +253,8 @@ class OfferAuditor
                 $row['notes'][] = "the gifts are counted shades too, so the cart reaches the {$reached['min']} step";
             }
             sort($units);
-            $saving = array_sum(array_slice($units, 0, $reached['free']));
+            $saving = array_sum(array_slice($units, 0, $reached['free']))
+                + round(array_sum(array_slice($units, $reached['free'])) * $reached['percent'] / 100, 2);
             foreach ($giftUnits as $id) {
                 if (isset($products[$id])) {
                     $saving += $price($products[$id]);
