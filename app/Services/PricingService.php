@@ -410,15 +410,13 @@ class PricingService
         $giftIds = [];
         $giftMissing = false;
         if ($reached) {
-            if ($reached['free'] > 0 || $reached['percent'] > 0) {
+            if ($reached['free'] > 0) {
                 $units = [];
                 foreach ($pool as $id => $qty) {
                     array_push($units, ...array_fill(0, $qty, (float) $prices[$id]));
                 }
                 sort($units);
                 $saving += array_sum(array_slice($units, 0, $reached['free']));
-                // Percent off the counted units that are not already free.
-                $saving += round(array_sum(array_slice($units, $reached['free'])) * $reached['percent'] / 100, 2);
             }
             foreach ($reached['gift_ids'] as $id) {
                 if ($takeGift($id)) {

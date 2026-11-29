@@ -158,7 +158,6 @@ class AdminBundleController extends Controller
             $data['tiers'] = array_values(array_map(fn ($tier) => [
                 'min' => (int) $tier['min'],
                 'free' => min((int) ($tier['free'] ?? 0), (int) $tier['min']),
-                'percent' => min(100, max(0, (float) ($tier['percent'] ?? 0))),
                 'gift' => (bool) ($tier['gift'] ?? false),
                 'gift_qty' => max(1, (int) ($tier['gift_qty'] ?? 1)),
                 'gift_ids' => array_values(array_map('intval', $tier['gift_ids'] ?? [])),
@@ -186,7 +185,6 @@ class AdminBundleController extends Controller
             'tiers' => ['nullable', 'required_if:promotion_type,mix_match', 'array', 'max:6'],
             'tiers.*.min' => ['required', 'integer', 'min:1', 'max:500'],
             'tiers.*.free' => ['nullable', 'integer', 'min:0', 'max:100'],
-            'tiers.*.percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'tiers.*.gift' => ['nullable', 'boolean'],
             'tiers.*.gift_qty' => ['nullable', 'integer', 'min:1', 'max:20'],
             'tiers.*.gift_ids' => ['nullable', 'array', 'max:10'],
