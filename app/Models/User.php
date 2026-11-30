@@ -30,6 +30,7 @@ class User extends Authenticatable
         'avatar',
         'google_id',
         'facebook_id',
+        'apple_id',
         'preferred_locale',
         'request_submitted',
         'password',

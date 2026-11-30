@@ -13,6 +13,7 @@ use App\Http\Resources\UserResource;
 use App\Mail\PasswordResetMail;
 use App\Models\User;
 use App\Support\AccessTokens;
+use App\Support\AppleIdentityToken;
 use Laravel\Sanctum\PersonalAccessToken;
 use App\Support\ApiResponse;
 use App\Support\PhoneLogin;
@@ -144,6 +145,45 @@ class AuthController extends Controller
         }
     }
 
+    /**
+     * Sign in with Apple from the iPhone app. The app signs in with Apple on the
+     * phone and sends us Apple's identity token; we check it and return our own
+     * token. Apple gives the person's name only the first time, so the app sends
+     * it along and we keep it for new accounts.
+     */
+    public function appleSignIn(Request $request)
+    {
+        $data = $request->validate([
+            'identity_token' => ['required', 'string', 'max:5000'],
+            'nonce' => ['nullable', 'string', 'max:200'],
+            'first_name' => ['nullable', 'string', 'max:100'],
+            'last_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        try {
+            $claims = AppleIdentityToken::verify($data['identity_token'], $data['nonce'] ?? null);
+            $emailVerified = filter_var($claims['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            [$user, $isNewUser] = $this->resolveSocialUser('apple', [
+                'id' => (string) $claims['sub'],
+                'email' => (string) ($claims['email'] ?? ''),
+                'email_verified' => $emailVerified,
+                'first_name' => trim((string) ($data['first_name'] ?? '')),
+                'last_name' => trim((string) ($data['last_name'] ?? '')),
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Apple sign-in failed', ['message' => $e->getMessage()]);
+
+            return ApiResponse::error($e->getMessage(), 422);
+        }
+
+        return ApiResponse::ok([
+            'token' => AccessTokens::issue($user, 'apple-oauth'),
+            'user' => new UserResource($user),
+            'mode' => $isNewUser ? 'register' : 'login',
+        ]);
+    }
+
     public function me(Request $request)
     {
         return ApiResponse::ok(new UserResource($request->user()));
@@ -188,6 +228,7 @@ class AuthController extends Controller
                 'avatar' => null,
                 'google_id' => null,
                 'facebook_id' => null,
+                'apple_id' => null,
                 'password' => Hash::make(Str::random(64)),
                 'remember_token' => null,
             ]);
@@ -514,15 +555,16 @@ class AuthController extends Controller
             throw new \RuntimeException('The provider did not return a valid account identifier.');
         }
 
-        if ($email === '') {
-            throw new \RuntimeException('Your ' . ucfirst($provider) . ' account did not provide an email address.');
-        }
-
         $providerField = $provider . '_id';
 
         $emailVerified = (bool) ($profile['email_verified'] ?? false);
 
         $user = User::withTrashed()->where($providerField, $providerId)->first();
+
+        // Apple may leave the email out once the account is linked; we only need it for new links.
+        if ($email === '' && !$user) {
+            throw new \RuntimeException('Your ' . ucfirst($provider) . ' account did not provide an email address.');
+        }
 
         $isNewUser = false;
 

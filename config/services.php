@@ -48,4 +48,9 @@ return [
         'graph_version' => env('FACEBOOK_GRAPH_VERSION', 'v23.0'),
     ],
 
+    // Sign in with Apple: tokens must be made for one of these (the iPhone app's bundle ID).
+    'apple' => [
+        'client_ids' => array_filter(explode(',', env('APPLE_CLIENT_IDS', 'mk.tessa.app'))),
+    ],
+
 ];

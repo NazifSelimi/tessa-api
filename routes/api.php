@@ -55,6 +55,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         ->middleware('throttle:5,1');
     Route::get('/auth/oauth/{provider}/redirect', [AuthController::class, 'socialRedirect']);
     Route::get('/auth/oauth/{provider}/callback', [AuthController::class, 'socialCallback']);
+    Route::post('/auth/apple', [AuthController::class, 'appleSignIn'])
+        ->middleware('throttle:10,1'); // Sign in with Apple from the iPhone app
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
         ->middleware('throttle:5,1'); // 5 attempts per minute
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])
