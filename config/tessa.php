@@ -49,4 +49,7 @@ return [
 
     'social_auth_callback_path' => env('FRONTEND_SOCIAL_AUTH_CALLBACK_PATH', '/auth/social/callback'),
 
+    // Google/Facebook sign-in started in the mobile app returns here (the app's own link scheme).
+    'app_social_auth_callback_url' => 'mk.tessa.app://auth/social/callback',
+
 ];

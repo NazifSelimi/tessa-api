@@ -84,6 +84,7 @@ class AuthController extends Controller
                 'intent' => $request->query('intent', 'login'),
                 'redirect' => $this->normalizeFrontendRedirect($request->query('redirect', '/')),
                 'account_type' => $request->query('account_type', 'customer'),
+                'client' => $request->query('client') === 'app' ? 'app' : 'web',
             ],
             now()->addMinutes(10)
         );
@@ -114,6 +115,8 @@ class AuthController extends Controller
         if (!is_array($stateData)) {
             return $this->redirectSocialError($provider, 'Authentication session expired. Please try again.');
         }
+
+        $this->socialClient = ($stateData['client'] ?? 'web') === 'app' ? 'app' : 'web';
 
         try {
             $socialProfile = $this->fetchSocialUserProfile($provider, $code);
@@ -549,8 +552,15 @@ class AuthController extends Controller
         return (string) config('services.' . $provider . '.redirect');
     }
 
+    /** 'app' when sign-in started in the Tessa mobile app; the result then goes back to the app. */
+    private string $socialClient = 'web';
+
     private function frontendSocialCallbackUrl(): string
     {
+        if ($this->socialClient === 'app') {
+            return (string) config('tessa.app_social_auth_callback_url');
+        }
+
         return rtrim((string) config('tessa.frontend_url'), '/') . (string) config('tessa.social_auth_callback_path');
     }
 

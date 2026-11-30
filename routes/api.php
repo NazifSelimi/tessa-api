@@ -39,6 +39,7 @@ use App\Http\Controllers\Api\V1\Admin\AdminPricingController;
 use App\Http\Controllers\Api\V1\CartQuoteController;
 use App\Http\Controllers\Api\V1\Admin\CatalogImageCandidateController;
 use App\Http\Controllers\Api\V1\Admin\HairQuizController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 
 /*
  * Keep route comments focused on feature ownership and authorization. Controller
@@ -104,6 +105,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/logout-others', [AuthController::class, 'logoutOthers'])->middleware('throttle:5,1');
+        // Mobile app: save / remove this phone's push-notification token.
+        Route::post('/devices', [DeviceTokenController::class, 'store'])->middleware('throttle:20,1');
+        Route::delete('/devices', [DeviceTokenController::class, 'destroy'])->middleware('throttle:20,1');
         Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
         Route::put('/auth/password', [AuthController::class, 'changePassword'])->middleware('throttle:5,1');
 
