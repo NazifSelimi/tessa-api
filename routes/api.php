@@ -105,6 +105,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/logout-others', [AuthController::class, 'logoutOthers'])->middleware('throttle:5,1');
+        // The customer deletes their own account (needed for the App Store / Google Play).
+        Route::delete('/auth/account', [AuthController::class, 'deleteAccount'])->middleware('throttle:5,1');
         // Mobile app: save / remove this phone's push-notification token.
         Route::post('/devices', [DeviceTokenController::class, 'store'])->middleware('throttle:20,1');
         Route::delete('/devices', [DeviceTokenController::class, 'destroy'])->middleware('throttle:20,1');

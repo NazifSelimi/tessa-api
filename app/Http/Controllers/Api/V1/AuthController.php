@@ -156,6 +156,51 @@ class AuthController extends Controller
         return ApiResponse::ok(['logged_out' => true]);
     }
 
+    /**
+     * The customer deletes their own account (required by Apple and Google for
+     * apps with sign-up). Orders stay for the shop's books, but every personal
+     * detail on the account is wiped, all sign-ins end and the account is
+     * soft-deleted so it can't sign in again. Admin accounts can't delete
+     * themselves here, so the shop is never left without an admin by mistake.
+     */
+    public function deleteAccount(Request $request)
+    {
+        $request->validate(['confirm' => ['required', 'accepted']]);
+
+        $user = $request->user();
+        if ($user->isAdmin()) {
+            return ApiResponse::error(__('Admin accounts cannot be deleted from the shop.'), 403);
+        }
+
+        DB::transaction(function () use ($user) {
+            $user->tokens()->delete();
+            DB::table('device_tokens')->where('user_id', $user->id)->delete();
+
+            $user->forceFill([
+                'first_name' => 'Deleted',
+                'last_name' => 'user',
+                'email' => 'deleted-' . $user->id . '-' . Str::lower(Str::random(8)) . '@deleted.invalid',
+                // Empty text, not null: older databases have these columns as NOT NULL.
+                'phone' => '',
+                'address' => '',
+                'city' => '',
+                'postcode' => '',
+                'avatar' => null,
+                'google_id' => null,
+                'facebook_id' => null,
+                'password' => Hash::make(Str::random(64)),
+                'remember_token' => null,
+            ]);
+            if (array_key_exists('phone_login', $user->getAttributes())) {
+                $user->phone_login = null;
+            }
+            $user->save();
+            $user->delete(); // soft delete
+        });
+
+        return ApiResponse::ok(['deleted' => true]);
+    }
+
     public function logoutOthers(Request $request)
     {
         return ApiResponse::ok(['signed_out' => $this->revokeOtherTokens($request)]);

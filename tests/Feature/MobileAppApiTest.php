@@ -78,4 +78,30 @@ class MobileAppApiTest extends TestCase
     {
         $this->postJson('/api/v1/devices', ['token' => 'abc', 'platform' => 'ios'])->assertUnauthorized();
     }
+
+    public function test_customer_can_delete_their_own_account(): void
+    {
+        $user = User::factory()->create(['email' => 'ana@example.test']);
+        $token = $user->createToken('web')->plainTextToken;
+
+        $this->withToken($token)->deleteJson('/api/v1/auth/account', [])->assertStatus(422);
+
+        $this->withToken($token)->deleteJson('/api/v1/auth/account', ['confirm' => true])->assertOk();
+
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+        $this->assertDatabaseMissing('users', ['email' => 'ana@example.test']);
+        $this->assertSame(0, $user->tokens()->count());
+        $login = $this->postJson('/api/v1/auth/login', ['email' => 'ana@example.test', 'password' => 'password']);
+        $this->assertGreaterThanOrEqual(400, $login->status());
+    }
+
+    public function test_admin_cannot_delete_their_account_from_the_shop(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson('/api/v1/auth/account', ['confirm' => true])
+            ->assertForbidden();
+        $this->assertNotSoftDeleted('users', ['id' => $admin->id]);
+    }
 }
