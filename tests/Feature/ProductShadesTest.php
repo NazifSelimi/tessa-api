@@ -83,7 +83,7 @@ class ProductShadesTest extends TestCase
     }
 
     #[Test]
-    public function the_shop_lists_a_colour_line_once_but_search_and_admins_still_see_each_shade(): void
+    public function the_shop_lists_a_colour_line_once_for_everyone_but_search_and_shades_all_see_each_shade(): void
     {
         $first = $this->shade('1.0', 10);
         $second = $this->shade('3.0', 30);
@@ -102,7 +102,10 @@ class ProductShadesTest extends TestCase
         $this->assertCount(3, $list('&shades=all'));
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN])->createToken('test')->plainTextToken;
-        $this->assertCount(4, $this->withToken($admin)->getJson("/api/v1/products?category_id={$this->family->category_id}")->json('data'));
+        $adminCards = collect($this->withToken($admin)->getJson("/api/v1/products?category_id={$this->family->category_id}")->json('data'))->keyBy('id');
+        $this->assertEqualsCanonicalizing([(string) $first->id, (string) $single->id], $adminCards->keys()->all());
+        $this->assertSame(3, $adminCards[$first->id]['shadeCount']);
+        $this->assertCount(4, $this->withToken($admin)->getJson("/api/v1/products?category_id={$this->family->category_id}&shades=all")->json('data'));
     }
 
     #[Test]

@@ -45,9 +45,9 @@ class ProductService
         $this->applyVisibilityFilter($query, $viewer);
         $this->applyFilters($query, $filters);
 
-        // Shop browsing shows a colour line once; a search still finds single shades
-        // and admins keep seeing every product.
-        $lines = !$viewer?->isAdmin() && empty($filters['search']) && ($filters['shades'] ?? null) !== 'all'
+        // Shop browsing shows a colour line once, for admins too (they browse the shop
+        // as a salon or shopper); a search or shades=all still lists single shades.
+        $lines = empty($filters['search']) && ($filters['shades'] ?? null) !== 'all'
             ? $this->colourLineSummaries($filters, $viewer)
             : collect();
 
