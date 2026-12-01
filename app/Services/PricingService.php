@@ -176,8 +176,9 @@ class PricingService
             }
         }
 
-        // Earned gifts cost 0: one unit of each, on its own (giftQty) part of the line.
-        // They are outside the discount cap and the profit floor, so a cap never charges for a gift.
+        // Earned gifts cost 0: one unit of each, on its own (giftQty) part of the line, left out
+        // of the subtotal and the offer discount. So the cap and profit floor never charge for a gift,
+        // and lines, subtotal and total add up the same in the cart, checkout, order, email and invoice.
         $giftDiscount = 0.0;
         $giftLeft = $gifts;
         foreach ($quotedLines as &$quoted) {
@@ -191,16 +192,14 @@ class PricingService
         }
         unset($quoted);
         $giftDiscount = round($giftDiscount, 2);
-        $goods = $subtotal - $giftDiscount;
-        // The offer discount without the gifts: the part the cap and floor may cut.
-        $bundleDiscount = max(0, $bundleDiscount - $giftDiscount);
+        $subtotal -= $giftDiscount;
 
-        $couponDiscount = $coupon ? $coupon->calculateDiscount(max(0, $goods - $bundleDiscount)) : 0.0;
+        $couponDiscount = $coupon ? $coupon->calculateDiscount(max(0, $subtotal - $bundleDiscount)) : 0.0;
 
         // Offers and coupon together may not take the order under the profit floor,
         // nor above the discount cap (Q1). The coupon gives way first, then the offers.
-        $floorRoom = max(0, $goods - $floorTotal);
-        $capRoom = $this->wholeDenars($goods * min(max($settings['maxDiscountPercentage'], 0), 100) / 100);
+        $floorRoom = max(0, $subtotal - $floorTotal);
+        $capRoom = $this->wholeDenars($subtotal * min(max($settings['maxDiscountPercentage'], 0), 100) / 100);
         $maxDiscount = min($floorRoom, $capRoom);
         $capBinds = $capRoom < $floorRoom;
         $over = $bundleDiscount + $couponDiscount > $maxDiscount + 0.004;
@@ -214,7 +213,7 @@ class PricingService
 
         // Whole denars: prices are whole, so totals stay whole too. Rounding the
         // discount down also keeps it inside the profit floor.
-        $bundleDiscount = $this->wholeDenars($bundleDiscount) + $giftDiscount;
+        $bundleDiscount = $this->wholeDenars($bundleDiscount);
         $couponDiscount = $this->wholeDenars($couponDiscount);
 
         // "Offer used: <name> −<saving>": what each offer really gives after the cap and floor,
@@ -232,15 +231,14 @@ class PricingService
         $referralCommission = 0.0;
         if ($coupon?->isReferral()) {
             ['discount' => $couponDiscount, 'commission' => $referralCommission, 'limited' => $cut]
-                = $this->fitReferral($coupon, $subtotal - $bundleDiscount, $couponDiscount, max(0, $maxDiscount - ($bundleDiscount - $giftDiscount)));
+                = $this->fitReferral($coupon, $subtotal - $bundleDiscount, $couponDiscount, max(0, $maxDiscount - $bundleDiscount));
             $limited = $limited || ($cut && ! $capBinds);
             $capped = $capped || ($cut && $capBinds);
         }
 
         $discount = $bundleDiscount + $couponDiscount;
         // Free shipping from the amount set in Admin, counted before or after discounts (Q6).
-        // Gifts are free, so they never count towards free shipping.
-        $shippingBase = $settings['freeShippingAfterDiscounts'] ? $subtotal - $discount : $goods;
+        $shippingBase = $settings['freeShippingAfterDiscounts'] ? $subtotal - $discount : $subtotal;
         $shipping = $shippingBase >= $settings['freeShippingFrom'] ? 0.0 : $settings['shippingCost'];
         $revenue = $subtotal - $discount;
         $profit = $revenue - $referralCommission - $cost;
@@ -249,7 +247,7 @@ class PricingService
             'lines' => $quotedLines,
             'subtotal' => round($subtotal, 2),
             'bundleDiscount' => $bundleDiscount,
-            // Part of bundleDiscount: earned gifts at their normal price (each such line has giftQty > 0).
+            // Earned gifts at their normal price: not in subtotal or bundleDiscount (their lines have giftQty > 0).
             'giftDiscount' => $giftDiscount,
             'couponDiscount' => $couponDiscount,
             'discount' => round($discount, 2),
@@ -263,7 +261,7 @@ class PricingService
             'offersUsed' => $offersUsed,
             // Offers the cart matches but the customer did not pick: the shop asks "Use offer X and save Y?".
             'suggestedOffers' => ! $strict && $suggest
-                ? $this->suggestions($user, $lines, $bundleIds, $quantities, $prices, $familyOf, $isStylist, $asStylist, $bundleDiscount)
+                ? $this->suggestions($user, $lines, $bundleIds, $quantities, $prices, $familyOf, $isStylist, $asStylist, $bundleDiscount + $giftDiscount)
                 : [],
             'colourDeals' => $colourDeals,
             'couponCode' => $coupon?->code,
@@ -564,6 +562,7 @@ class PricingService
 
         $applied = [];
         $regular = [];
+        $giftsOf = [];
         foreach (array_reverse($ids) as $id) {
             $bundle = $bundles[$id] ?? null;
             $on = $bundle && $features->enabled($bundle->isMixMatch() ? 'colour_deals' : 'bundles');
@@ -580,12 +579,16 @@ class PricingService
                 $deal = $this->evaluateDeal($bundle, $available, $prices, $familyOf);
                 if ($deal && ($deal['saving'] > 0 || $deal['gifts'])) {
                     $take($id, $deal['taken']);
-                    $applied[$id] = $deal['saving'];
+                    $giftValue = 0.0;
                     foreach ($deal['gifts'] as $giftId => $qty) {
                         $result['gifts'][$giftId] = ($result['gifts'][$giftId] ?? 0) + $qty;
+                        $giftValue += (float) ($prices[$giftId] ?? 0) * $qty;
                     }
+                    // Gifts are free lines, not a discount: the offer's saving and regular price leave them out.
+                    $applied[$id] = max(0, $deal['saving'] - $giftValue);
+                    $giftsOf[$id] = array_sum($deal['gifts']);
                     // The units the deal uses at their normal price, for "Offer: … 1.390 (1.580)".
-                    $regular[$id] = collect($deal['taken'])->sum(fn ($qty, $productId) => (float) ($prices[$productId] ?? 0) * $qty);
+                    $regular[$id] = collect($deal['taken'])->sum(fn ($qty, $productId) => (float) ($prices[$productId] ?? 0) * $qty) - $giftValue;
                     $result['progress'][$id] = $deal['progress'];
                     continue;
                 }
@@ -633,7 +636,9 @@ class PricingService
             if (isset($applied[$id])) {
                 $result['discount'] += $applied[$id];
                 $result['applied'][] = $id;
-                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->name, 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)];
+                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->name, 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)]
+                    // Free gift units this offer gives (each 0 on its own line).
+                    + (! empty($giftsOf[$id]) ? ['gifts' => $giftsOf[$id]] : []);
             }
         }
         $result['progress'] = array_values(array_filter(array_map(fn ($id) => $result['progress'][$id] ?? null, $ids)));
@@ -682,7 +687,7 @@ class PricingService
         $found = [];
         foreach ($candidates->take(10) as $candidate) {
             $with = $this->quote($user, $lines, [...$picked, (string) $candidate->id], null, false, $asStylist, false);
-            $saving = $with['bundleDiscount'] - $currentDiscount;
+            $saving = $with['bundleDiscount'] + $with['giftDiscount'] - $currentDiscount;
             if (in_array((string) $candidate->id, $with['appliedBundleIds'], true) && $saving >= 1) {
                 $found[] = [
                     'bundleId' => (string) $candidate->id,

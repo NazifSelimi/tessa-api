@@ -130,9 +130,9 @@ class OrderService
                 }
             }
 
-            // Gift lines are already saved at 0, so their value is not a discount on the order.
-            $discount = round($quote['discount'] - ($quote['giftDiscount'] ?? 0), 2);
-            $subtotal = $quote['subtotal'] - ($quote['giftDiscount'] ?? 0);
+            // Gifts are saved as lines at 0 and are not in the subtotal or the discount.
+            $discount = $quote['discount'];
+            $subtotal = $quote['subtotal'];
             $shippingCost = $quote['shipping'];
 
             $order->total = $subtotal - $discount + $shippingCost;
