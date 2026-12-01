@@ -37,6 +37,12 @@ class UserResource extends JsonResource
             'createdAt' => $this->created_at?->toISOString(),
             'updatedAt' => $this->updated_at?->toISOString(),
             'name' => trim(implode(' ', array_filter([$this->first_name, $this->last_name]))),
+            // Which sign-in services are linked, so the account page can offer "Disconnect".
+            'linkedAccounts' => [
+                'google' => filled($this->google_id),
+                'facebook' => filled($this->facebook_id),
+                'apple' => filled($this->apple_id),
+            ],
         ];
     }
 }

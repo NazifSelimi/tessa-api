@@ -109,6 +109,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/auth/logout-others', [AuthController::class, 'logoutOthers'])->middleware('throttle:5,1');
         // The customer deletes their own account (needed for the App Store / Google Play).
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount'])->middleware('throttle:5,1');
+        // Unlink Google / Facebook / Apple from the account (App Store rule 5.1.1(v)).
+        Route::delete('/auth/social/{provider}', [AuthController::class, 'unlinkSocial'])
+            ->whereIn('provider', ['google', 'facebook', 'apple'])
+            ->middleware('throttle:10,1');
         // Mobile app: save / remove this phone's push-notification token.
         Route::post('/devices', [DeviceTokenController::class, 'store'])->middleware('throttle:20,1');
         Route::delete('/devices', [DeviceTokenController::class, 'destroy'])->middleware('throttle:20,1');
