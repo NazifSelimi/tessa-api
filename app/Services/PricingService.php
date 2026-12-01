@@ -404,14 +404,13 @@ class PricingService
      *
      * @return array{saving: float, taken: array<int|string, int>, progress: array}|null
      */
-    private function evaluateDeal(Bundle $deal, array $available, array $prices, array $familyOf, ?array $countFrom = null): ?array
+    private function evaluateDeal(Bundle $deal, array $available, array $prices, array $familyOf): ?array
     {
         $tiers = $deal->sortedTiers();
         $families = $deal->familyIds();
         $giftLines = $deal->products->filter(fn ($product) => Bundle::isGiftLine($product->pivot));
         $listed = $deal->products->reject(fn ($product) => Bundle::isGiftLine($product->pivot))->pluck('id')->all();
-        // $countFrom: the units to count (a gifts-only offer counts the whole cart); gifts always come from $available.
-        $pool = array_filter($countFrom ?? $available, fn ($qty, $id) => in_array((int) ($familyOf[$id] ?? 0), $families, true)
+        $pool = array_filter($available, fn ($qty, $id) => in_array((int) ($familyOf[$id] ?? 0), $families, true)
             || in_array($id, $listed), ARRAY_FILTER_USE_BOTH);
         $count = array_sum($pool);
         if (! $tiers || $count === 0) {
@@ -511,14 +510,6 @@ class PricingService
         ];
     }
 
-    /** Every step only gives gifts: nothing off the units it counts. */
-    private function isGiftsOnly(Bundle $deal): bool
-    {
-        $tiers = $deal->sortedTiers();
-
-        return $tiers && collect($tiers)->every(fn ($tier) => $tier['free'] <= 0 && $tier['percent'] <= 0 && $tier['unit_price'] <= 0);
-    }
-
     private function wholeDenars(float $amount): float
     {
         return (float) floor($amount + 0.0001);
@@ -586,13 +577,9 @@ class PricingService
             }
 
             if ($bundle->isMixMatch()) {
-                // A gifts-only offer (no free units, % or price per piece on what it counts) does not
-                // change the price of the counted units, so it counts them all and takes only its gifts:
-                // the colour deals on those same units still apply ("Салонска понуда" + "бои по избор").
-                $giftsOnly = $this->isGiftsOnly($bundle);
-                $deal = $this->evaluateDeal($bundle, $available, $prices, $familyOf, $giftsOnly ? $quantities : null);
+                $deal = $this->evaluateDeal($bundle, $available, $prices, $familyOf);
                 if ($deal && ($deal['saving'] > 0 || $deal['gifts'])) {
-                    $take($id, $giftsOnly ? $deal['gifts'] : $deal['taken']);
+                    $take($id, $deal['taken']);
                     $giftValue = 0.0;
                     foreach ($deal['gifts'] as $giftId => $qty) {
                         $result['gifts'][$giftId] = ($result['gifts'][$giftId] ?? 0) + $qty;

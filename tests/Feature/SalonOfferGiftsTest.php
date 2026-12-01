@@ -182,27 +182,26 @@ class SalonOfferGiftsTest extends TestCase
     }
 
     #[Test]
-    public function gifts_stay_free_next_to_a_colour_deal_on_the_same_colours()
+    public function a_later_colour_deal_on_the_same_colours_replaces_the_offer_and_the_cart_is_still_priced()
     {
-        // "бои по избор": 30 colours = 3 free, picked after the salon offer.
+        // Offers never share units: "бои по избор" picked after the salon offer takes the colours.
         $colours = Bundle::create([
             'name' => 'Бои по избор ' . Str::random(4), 'audience' => 'stylist', 'promotion_type' => Bundle::MIX_MATCH, 'is_active' => true,
             'product_family_id' => $this->shade->product_family_id,
             'tiers' => [['min' => 30, 'free' => 3]],
         ]);
+        $this->gifts['duster']->update(['price' => 0, 'stylist_price' => 0]);
         $quote = $this->withToken($this->stylist->createToken('t')->plainTextToken)
             ->postJson('/api/v1/cart/quote', [
-                'items' => $this->items(100, ['duster' => 1, 'detangler' => 1, 'scissors' => 1, 'kit' => 1]),
+                'items' => $this->items(100, ['duster' => 1, 'kit' => 1]),
                 'bundle_ids' => [$this->deal->id, $colours->id],
             ])->assertOk()->json('data');
 
-        $this->assertEqualsCanonicalizing([(string) $this->deal->id, (string) $colours->id], $quote['appliedBundleIds']);
-        $this->assertSame([], $quote['replacedBundles']);
-        foreach ($this->gifts as $name => $gift) {
-            $this->assertSame([1, 0], [$this->giftLines($quote)[$gift->id][0], (int) $this->giftLines($quote)[$gift->id][1]], "$name free");
-        }
-        // The colour deal still takes 3 colours off.
+        $this->assertSame([(string) $colours->id], $quote['appliedBundleIds']);
+        $this->assertSame((string) $this->deal->id, $quote['replacedBundles'][0]['bundleId']);
+        $this->assertEquals(0, $quote['giftDiscount']);
         $this->assertEquals(3 * 300, $quote['bundleDiscount']);
+        $this->assertEquals(100 * 300 + 3790, $quote['subtotal']);
     }
 
     #[Test]
