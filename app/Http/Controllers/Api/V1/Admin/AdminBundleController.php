@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\BundleResource;
 use App\Models\Bundle;
 use App\Support\ApiResponse;
+use App\Support\TranslatedText;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,7 @@ class AdminBundleController extends Controller
 
     public function store(Request $request)
     {
-        $data = $this->clean($this->validated($request));
+        $data = TranslatedText::apply($this->clean($this->validated($request)), ['name', 'description']);
         $bundle = DB::transaction(function () use ($data, $request) {
             $bundle = Bundle::create($data);
             $this->syncProducts($bundle, $request->input('products', []));
@@ -34,7 +35,7 @@ class AdminBundleController extends Controller
 
     public function update(Request $request, Bundle $bundle)
     {
-        $data = $this->clean($this->validated($request, true), $bundle);
+        $data = TranslatedText::apply($this->clean($this->validated($request, true), $bundle), ['name', 'description']);
         DB::transaction(function () use ($bundle, $data, $request) {
             $bundle->update($data);
             if ($request->has('products')) {
@@ -174,7 +175,7 @@ class AdminBundleController extends Controller
     {
         $required = $updating ? 'sometimes' : 'required';
 
-        return $request->validate([
+        return $request->validate(TranslatedText::rules(['name' => 255, 'description' => 2000]) + [
             'name' => [$required, 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'audience' => [$required, 'in:' . implode(',', Bundle::AUDIENCES)],

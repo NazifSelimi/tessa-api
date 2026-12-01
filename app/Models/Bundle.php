@@ -14,6 +14,7 @@ class Bundle extends Model
     protected $fillable = [
         'name',
         'description',
+        'translations',
         'image_path',
         'is_dynamic',
         'discount_percentage',
@@ -32,6 +33,7 @@ class Bundle extends Model
     protected $casts = [
         'is_dynamic' => 'boolean',
         'tiers' => 'array',
+        'translations' => 'array',
         'product_family_ids' => 'array',
         'discount_percentage' => 'decimal:2',
         'bundle_price' => 'decimal:2',

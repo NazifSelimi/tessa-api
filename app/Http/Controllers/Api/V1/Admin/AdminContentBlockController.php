@@ -6,31 +6,34 @@ use App\Http\Controllers\Api\V1\ContentBlockController;
 use App\Http\Controllers\Controller;
 use App\Models\ContentBlock;
 use App\Support\ApiResponse;
+use App\Support\TranslatedText;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class AdminContentBlockController extends ContentBlockController
 {
+    private const TEXT_FIELDS = ['eyebrow', 'title', 'body', 'action_label'];
+
     public function index(Request $request)
     {
         return ApiResponse::ok(
             ContentBlock::query()->orderBy('page')->orderBy('sort_order')->orderBy('id')->get()
-                ->map(fn (ContentBlock $block) => $this->payload($block))
+                ->map(fn (ContentBlock $block) => $this->payload($block, false))
         );
     }
 
     public function store(Request $request)
     {
-        $block = ContentBlock::create($this->validated($request));
+        $block = ContentBlock::create(TranslatedText::apply($this->validated($request), self::TEXT_FIELDS));
 
-        return ApiResponse::ok($this->payload($block), 201);
+        return ApiResponse::ok($this->payload($block, false), 201);
     }
 
     public function update(Request $request, ContentBlock $contentBlock)
     {
-        $contentBlock->update($this->validated($request, $contentBlock));
+        $contentBlock->update(TranslatedText::apply($this->validated($request, $contentBlock), self::TEXT_FIELDS));
 
-        return ApiResponse::ok($this->payload($contentBlock->fresh()));
+        return ApiResponse::ok($this->payload($contentBlock->fresh(), false));
     }
 
     public function destroy(ContentBlock $contentBlock)
@@ -45,7 +48,14 @@ class AdminContentBlockController extends ContentBlockController
     {
         $required = $contentBlock ? 'sometimes' : 'required';
 
-        return $request->validate([
+        $cardText = [];
+        foreach (TranslatedText::LOCALES as $locale) {
+            $cardText["items.*.translations.$locale.title"] = ['nullable', 'string', 'max:255'];
+            $cardText["items.*.translations.$locale.body"] = ['nullable', 'string', 'max:2000'];
+            $cardText["items.*.translations.$locale.actionLabel"] = ['nullable', 'string', 'max:120'];
+        }
+
+        return $request->validate(TranslatedText::rules(['eyebrow' => 255, 'title' => 255, 'body' => 5000, 'action_label' => 120]) + $cardText + [
             'key' => [$required, 'string', 'max:120', 'regex:/^[a-z0-9._-]+$/', Rule::unique('content_blocks', 'key')->ignore($contentBlock?->id)],
             'page' => [$required, 'string', 'max:80'],
             'section' => [$required, 'string', 'max:80'],
@@ -62,6 +72,7 @@ class AdminContentBlockController extends ContentBlockController
             'items.*.imageUrl' => ['nullable', 'url', 'max:2048'],
             'items.*.actionLabel' => ['nullable', 'string', 'max:120'],
             'items.*.actionUrl' => ['nullable', 'string', 'max:2048'],
+            'items.*.translations' => ['nullable', 'array'],
             'is_published' => ['nullable', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ]);

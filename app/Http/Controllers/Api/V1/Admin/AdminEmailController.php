@@ -357,7 +357,7 @@ class AdminEmailController extends Controller
             'button_url' => ['nullable', 'url', 'max:500'],
             'product_ids' => ['nullable', 'array', 'max:8'],
             'product_ids.*' => ['integer'],
-        ];
+        ] + \App\Support\TranslatedText::rules(['subject' => 190, 'heading' => 190, 'body' => 10000, 'button_text' => 60]);
     }
 
     /** People a segment reaches: users skip admins, unsubscribed and blank emails; manual addresses are kept as typed. */
@@ -455,11 +455,15 @@ class AdminEmailController extends Controller
 
     private function buildMail(array $data, ?User $user, bool $withUnsubscribe): AdminMessageMail
     {
+        // Written in MK, SQ and EN: each person gets their language; an empty one falls back to English.
+        $locale = \App\Listeners\EmailLocale::forUser($user);
+        $text = fn (string $field) => \App\Support\TranslatedText::pick($data['translations'] ?? null, $field, $data[$field] ?? null, $locale);
+
         return new AdminMessageMail(
-            subjectLine: $data['subject'],
-            heading: (string) ($data['heading'] ?? ''),
-            body: $data['body'],
-            buttonText: $data['button_text'] ?? null,
+            subjectLine: (string) $text('subject'),
+            heading: (string) ($text('heading') ?? ''),
+            body: (string) $text('body'),
+            buttonText: $text('button_text'),
             buttonUrl: $data['button_url'] ?? null,
             products: $this->productCards($data['product_ids'] ?? [], $data['segment'] === 'business' || $user?->isStylist()),
             recipientName: $user?->first_name,
@@ -492,7 +496,7 @@ class AdminEmailController extends Controller
             'subject' => $data['subject'],
             'audience' => $data['segment'],
             'audience_label' => $this->segmentLabel($data),
-            'content' => array_intersect_key($data, array_flip(['heading', 'body', 'button_text', 'button_url', 'product_ids', 'days'])),
+            'content' => array_intersect_key($data, array_flip(['heading', 'body', 'button_text', 'button_url', 'product_ids', 'days', 'translations'])),
             'recipients_count' => $recipients->count(),
             'created_by' => $request->user()?->id,
         ]);

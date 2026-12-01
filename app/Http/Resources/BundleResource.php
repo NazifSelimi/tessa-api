@@ -18,8 +18,10 @@ class BundleResource extends JsonResource
 
         return [
             'id'                 => (string) $this->id,
-            'name'               => $this->name,
-            'description'        => $this->description,
+            // Name and description in the shopper's language (empty -> English -> any written one).
+            'name'               => \App\Support\TranslatedText::pick($this->translations, 'name', $this->name),
+            'description'        => \App\Support\TranslatedText::pick($this->translations, 'description', $this->description),
+            'translations'       => $this->translations ?: null,
             // Picture made in Post Studio (Bundles tab); null until one is saved.
             'image'              => $this->image_path ? asset('storage/' . $this->image_path) : null,
             'isDynamic'          => (bool) $this->is_dynamic,
