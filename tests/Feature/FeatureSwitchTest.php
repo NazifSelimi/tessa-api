@@ -38,6 +38,19 @@ class FeatureSwitchTest extends TestCase
     }
 
     #[Test]
+    public function the_pdf_palette_in_salon_offers_is_off_until_an_admin_turns_it_on()
+    {
+        $this->getJson('/api/v1/features')->assertJsonPath('data.offer_pdf_palette.enabled', false);
+
+        $this->asAdmin()->getJson('/api/v1/admin/features')->assertOk();
+        Setting::put('features', json_encode(['offer_pdf_palette' => true]));
+        app()->forgetInstance(\App\Services\FeatureService::class);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/features')->assertJsonPath('data.offer_pdf_palette.enabled', true);
+    }
+
+    #[Test]
     public function an_admin_switches_a_feature_off_and_its_routes_stop()
     {
         $this->asAdmin()->putJson('/api/v1/admin/features', ['features' => ['hair_quiz' => false, 'bundles' => false]])

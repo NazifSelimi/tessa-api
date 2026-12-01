@@ -38,6 +38,12 @@ return [
         'area' => 'shop',
         'default' => false,
     ],
+    'offer_pdf_palette' => [
+        'label' => 'PDF colour chart in salon offers',
+        'description' => 'A "Види PDF палета" button next to the brand tabs in the salon offer popup opens that brand\'s colour chart; colours tapped in it are added to the picks.',
+        'area' => 'shop',
+        'default' => false,
+    ],
     'profit_protection' => [
         'label' => 'Profit protection',
         'description' => 'Offers and coupons never take an order below estimated cost + minimum profit (set on Offers & Bundles). Needs real cost prices: with the 65% estimate, salon prices leave no room and every salon discount becomes 0.',

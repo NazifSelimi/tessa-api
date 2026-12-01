@@ -105,9 +105,9 @@ class PickAnyDealRulesTest extends TestCase
             $mini->id => ['quantity' => 1, 'is_bonus' => true, 'bonus_quantity' => 1],
         ]);
 
-        $this->assertEquals(3 * 370, $this->quote([$shampoo->id => 3, $mini->id => 3])['bundleDiscount']);
+        $this->assertEquals(3 * 370, $this->saving($this->quote([$shampoo->id => 3, $mini->id => 3])));
         $quote = $this->quote([$shampoo->id => 3, $mini->id => 1]);
-        $this->assertEquals(370, $quote['bundleDiscount']);
+        $this->assertEquals(370, $this->saving($quote));
         $this->assertTrue($quote['colourDeals'][0]['giftMissing']);
     }
 
@@ -132,9 +132,9 @@ class PickAnyDealRulesTest extends TestCase
             $kit->id => ['quantity' => 1, 'is_bonus' => true, 'bonus_quantity' => 1],
         ]);
 
-        $this->assertEquals(1090, $this->quote([$a->id => 20, $b->id => 10, $brush->id => 1])['bundleDiscount']);
-        $this->assertEquals(0, $this->quote([$a->id => 20, $b->id => 9, $brush->id => 1])['bundleDiscount']);
-        $this->assertEquals(3790, $this->quote([$a->id => 25, $b->id => 25, $kit->id => 1, $brush->id => 1])['bundleDiscount']);
+        $this->assertEquals(1090, $this->saving($this->quote([$a->id => 20, $b->id => 10, $brush->id => 1])));
+        $this->assertEquals(0, $this->saving($this->quote([$a->id => 20, $b->id => 9, $brush->id => 1])));
+        $this->assertEquals(3790, $this->saving($this->quote([$a->id => 25, $b->id => 25, $kit->id => 1, $brush->id => 1])));
     }
 
     #[Test]
@@ -160,7 +160,7 @@ class PickAnyDealRulesTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $quote = $this->quote([$shade->id => 10, $oxidant->id => 1]);
-        $this->assertEquals(250, $quote['bundleDiscount']);
+        $this->assertEquals(250, $this->saving($quote));
         $this->assertSame(10, $quote['colourDeals'][0]['count']);
     }
 
@@ -187,8 +187,14 @@ class PickAnyDealRulesTest extends TestCase
         ])->assertOk();
 
         $this->app['auth']->forgetGuards();
-        $this->assertEquals(0, $this->quote([$shade->id => 11, $oxidant->id => 1])['bundleDiscount']);
-        $this->assertEquals(250, $this->quote([$shade->id => 12, $oxidant->id => 1])['bundleDiscount']);
+        $this->assertEquals(0, $this->saving($this->quote([$shade->id => 11, $oxidant->id => 1])));
+        $this->assertEquals(250, $this->saving($this->quote([$shade->id => 12, $oxidant->id => 1])));
     }
 
+
+    /** What the offer saves: its discount plus the gifts it gives for 0. */
+    private function saving(array $quote): float
+    {
+        return $quote['bundleDiscount'] + $quote['giftDiscount'];
+    }
 }

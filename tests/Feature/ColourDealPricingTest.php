@@ -76,7 +76,7 @@ class ColourDealPricingTest extends TestCase
 
         // 12 mixed shades + oxidant: the oxidant is free.
         $quote = $this->quote([5, 4, 3], true, $stylist);
-        $this->assertEquals(250, $quote['bundleDiscount']);
+        $this->assertEquals(250, $this->saving($quote));
         $this->assertContains((string) $this->deal->id, $quote['appliedBundleIds']);
 
         // 12 shades without the oxidant: the cart says the gift is waiting.
@@ -86,7 +86,7 @@ class ColourDealPricingTest extends TestCase
 
         // 31 shades + oxidant: 3 free colours (300 each) + oxidant.
         $quote = $this->quote([11, 10, 10], true, $stylist);
-        $this->assertEquals(3 * 300 + 250, $quote['bundleDiscount']);
+        $this->assertEquals(3 * 300 + 250, $this->saving($quote));
     }
 
     #[Test]
@@ -98,13 +98,16 @@ class ColourDealPricingTest extends TestCase
         $this->oxidant->update(['cost_price' => null]);
         $stylist = User::factory()->create(['role' => User::ROLE_STYLIST]);
 
-        $this->assertEquals(3 * 300 + 250, $this->quote([11, 10, 10], true, $stylist)['bundleDiscount']);
+        $this->assertEquals(3 * 300 + 250, $this->saving($this->quote([11, 10, 10], true, $stylist)));
 
         Setting::put('features', json_encode(['colour_deals' => true, 'profit_protection' => true]));
         $this->app->forgetInstance(\App\Services\FeatureService::class);
         \Illuminate\Support\Facades\Cache::flush();
         $this->app['auth']->forgetGuards();
-        $this->assertEquals(0, $this->quote([11, 10, 10], true, $stylist)['bundleDiscount']);
+        // The floor takes back the free colours, but an earned gift (the oxidant) always stays free.
+        $quote = $this->quote([11, 10, 10], true, $stylist);
+        $this->assertEquals(0, $quote['bundleDiscount']);
+        $this->assertEquals(250, $quote['giftDiscount']);
     }
 
     #[Test]
@@ -157,5 +160,11 @@ class ColourDealPricingTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/admin/bundles', [
             'name' => 'No line', 'audience' => 'stylist', 'promotion_type' => 'mix_match',
         ])->assertStatus(422);
+    }
+
+    /** What the offer saves: its discount plus the gifts it gives for 0. */
+    private function saving(array $quote): float
+    {
+        return $quote['bundleDiscount'] + $quote['giftDiscount'];
     }
 }

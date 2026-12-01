@@ -133,16 +133,19 @@ class PricingService
         $quotedLines = [];
 
         $familyOf = [];
+        $unpriced = [];
+        $floorPrices = [];
         foreach ($lines as ['product' => $product, 'qty' => $qty]) {
             $familyOf[$product->id] = $product->product_family_id;
             $unitPrice = $product->resolvePrice($isStylist);
+            // No price: only allowed as an earned gift (checked once the offers are known).
             if ($unitPrice <= 0) {
-                throw ValidationException::withMessages([
-                    'items' => ["Product ID {$product->id} is not available for purchase."],
-                ]);
+                $unpriced[$product->id] = $product->id;
+                $unitPrice = 0.0;
             }
 
             $unitCost = $this->unitCost($product, $settings);
+            $floorPrices[$product->id] = $this->floorUnitPrice($unitPrice, $unitCost, $settings);
             $subtotal += $unitPrice * $qty;
             $floorTotal += $this->floorUnitPrice($unitPrice, $unitCost, $settings) * $qty;
             // An unknown cost is counted as the price paid: no profit is claimed for it.
@@ -162,8 +165,34 @@ class PricingService
         // Only the offers and pick-any deals the customer picked (bundle_ids) count;
         // nothing applies by itself. Two picks that need the same units: the last one wins.
         ['discount' => $bundleDiscount, 'applied' => $appliedBundles, 'skipped' => $skippedBundles,
-            'replaced' => $replacedBundles, 'progress' => $colourDeals, 'used' => $offersUsed]
+            'replaced' => $replacedBundles, 'progress' => $colourDeals, 'used' => $offersUsed, 'gifts' => $gifts]
             = $this->pickedOffers($bundleIds, $quantities, $prices, $familyOf, $user, $strict, $isStylist);
+
+        foreach ($unpriced as $id) {
+            if (($quantities[$id] ?? 0) > ($gifts[$id] ?? 0)) {
+                throw ValidationException::withMessages([
+                    'items' => ["Product ID {$id} is not available for purchase."],
+                ]);
+            }
+        }
+
+        // Earned gifts cost 0: one unit of each, on its own (giftQty) part of the line, left out
+        // of the subtotal and the offer discount. So the cap and profit floor never charge for a gift,
+        // and lines, subtotal and total add up the same in the cart, checkout, order, email and invoice.
+        $giftDiscount = 0.0;
+        $giftLeft = $gifts;
+        foreach ($quotedLines as &$quoted) {
+            $id = $quoted['productId'];
+            $free = min($quoted['qty'], $giftLeft[$id] ?? 0);
+            $giftLeft[$id] = ($giftLeft[$id] ?? 0) - $free;
+            $quoted['giftQty'] = $free;
+            $quoted['lineTotal'] = round($quoted['unitPrice'] * ($quoted['qty'] - $free), 2);
+            $giftDiscount += $quoted['unitPrice'] * $free;
+            $floorTotal -= ($floorPrices[$id] ?? 0) * $free;
+        }
+        unset($quoted);
+        $giftDiscount = round($giftDiscount, 2);
+        $subtotal -= $giftDiscount;
 
         $couponDiscount = $coupon ? $coupon->calculateDiscount(max(0, $subtotal - $bundleDiscount)) : 0.0;
 
@@ -218,6 +247,8 @@ class PricingService
             'lines' => $quotedLines,
             'subtotal' => round($subtotal, 2),
             'bundleDiscount' => $bundleDiscount,
+            // Earned gifts at their normal price: not in subtotal or bundleDiscount (their lines have giftQty > 0).
+            'giftDiscount' => $giftDiscount,
             'couponDiscount' => $couponDiscount,
             'discount' => round($discount, 2),
             'discountLimited' => $limited,
@@ -230,7 +261,7 @@ class PricingService
             'offersUsed' => $offersUsed,
             // Offers the cart matches but the customer did not pick: the shop asks "Use offer X and save Y?".
             'suggestedOffers' => ! $strict && $suggest
-                ? $this->suggestions($user, $lines, $bundleIds, $quantities, $prices, $familyOf, $isStylist, $asStylist, $bundleDiscount)
+                ? $this->suggestions($user, $lines, $bundleIds, $quantities, $prices, $familyOf, $isStylist, $asStylist, $bundleDiscount + $giftDiscount)
                 : [],
             'colourDeals' => $colourDeals,
             'couponCode' => $coupon?->code,
@@ -456,6 +487,8 @@ class PricingService
         return [
             'saving' => $saving,
             'taken' => $taken,
+            // product id => free units this deal gives as gifts.
+            'gifts' => array_count_values(array_map('strval', $giftIds)),
             'progress' => [
                 'bundleId' => (string) $deal->id,
                 'name' => $deal->name,
@@ -488,11 +521,11 @@ class PricingService
      * offer whose products are not all in the cart gives nothing and says what
      * to add. A picked deal gives the reward of the step its units reach.
      *
-     * @return array{discount: float, applied: array, skipped: array, replaced: array, progress: array, used: array}
+     * @return array{discount: float, applied: array, skipped: array, replaced: array, progress: array, used: array, gifts: array<int|string, int>}
      */
     private function pickedOffers(array $bundleIds, array $quantities, array $prices, array $familyOf, ?User $user, bool $strict, bool $isStylist): array
     {
-        $result = ['discount' => 0.0, 'applied' => [], 'skipped' => [], 'replaced' => [], 'progress' => [], 'used' => []];
+        $result = ['discount' => 0.0, 'applied' => [], 'skipped' => [], 'replaced' => [], 'progress' => [], 'used' => [], 'gifts' => []];
         $ids = array_values(array_unique(array_map('strval', $bundleIds)));
         if (! $ids) {
             return $result;
@@ -529,6 +562,7 @@ class PricingService
 
         $applied = [];
         $regular = [];
+        $giftsOf = [];
         foreach (array_reverse($ids) as $id) {
             $bundle = $bundles[$id] ?? null;
             $on = $bundle && $features->enabled($bundle->isMixMatch() ? 'colour_deals' : 'bundles');
@@ -543,16 +577,23 @@ class PricingService
 
             if ($bundle->isMixMatch()) {
                 $deal = $this->evaluateDeal($bundle, $available, $prices, $familyOf);
-                if ($deal && $deal['saving'] > 0) {
+                if ($deal && ($deal['saving'] > 0 || $deal['gifts'])) {
                     $take($id, $deal['taken']);
-                    $applied[$id] = $deal['saving'];
+                    $giftValue = 0.0;
+                    foreach ($deal['gifts'] as $giftId => $qty) {
+                        $result['gifts'][$giftId] = ($result['gifts'][$giftId] ?? 0) + $qty;
+                        $giftValue += (float) ($prices[$giftId] ?? 0) * $qty;
+                    }
+                    // Gifts are free lines, not a discount: the offer's saving and regular price leave them out.
+                    $applied[$id] = max(0, $deal['saving'] - $giftValue);
+                    $giftsOf[$id] = array_sum($deal['gifts']);
                     // The units the deal uses at their normal price, for "Offer: … 1.390 (1.580)".
-                    $regular[$id] = collect($deal['taken'])->sum(fn ($qty, $productId) => (float) ($prices[$productId] ?? 0) * $qty);
+                    $regular[$id] = collect($deal['taken'])->sum(fn ($qty, $productId) => (float) ($prices[$productId] ?? 0) * $qty) - $giftValue;
                     $result['progress'][$id] = $deal['progress'];
                     continue;
                 }
                 $full = $this->evaluateDeal($bundle, $quantities, $prices, $familyOf);
-                if ($full && $full['saving'] > 0) {
+                if ($full && ($full['saving'] > 0 || $full['gifts'])) {
                     // The cart reaches a step, but a later pick took those units.
                     $replacedBy($id, $bundle, array_keys($full['taken']));
                     continue;
@@ -595,7 +636,9 @@ class PricingService
             if (isset($applied[$id])) {
                 $result['discount'] += $applied[$id];
                 $result['applied'][] = $id;
-                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->name, 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)];
+                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->name, 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)]
+                    // Free gift units this offer gives (each 0 on its own line).
+                    + (! empty($giftsOf[$id]) ? ['gifts' => $giftsOf[$id]] : []);
             }
         }
         $result['progress'] = array_values(array_filter(array_map(fn ($id) => $result['progress'][$id] ?? null, $ids)));
@@ -644,7 +687,7 @@ class PricingService
         $found = [];
         foreach ($candidates->take(10) as $candidate) {
             $with = $this->quote($user, $lines, [...$picked, (string) $candidate->id], null, false, $asStylist, false);
-            $saving = $with['bundleDiscount'] - $currentDiscount;
+            $saving = $with['bundleDiscount'] + $with['giftDiscount'] - $currentDiscount;
             if (in_array((string) $candidate->id, $with['appliedBundleIds'], true) && $saving >= 1) {
                 $found[] = [
                     'bundleId' => (string) $candidate->id,
