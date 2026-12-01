@@ -104,7 +104,8 @@ class ColourDealPricingTest extends TestCase
         $this->app->forgetInstance(\App\Services\FeatureService::class);
         \Illuminate\Support\Facades\Cache::flush();
         $this->app['auth']->forgetGuards();
-        $this->assertEquals(0, $this->quote([11, 10, 10], true, $stylist)['bundleDiscount']);
+        // The floor takes back the free colours, but an earned gift (the oxidant) always stays free.
+        $this->assertEquals(250, $this->quote([11, 10, 10], true, $stylist)['bundleDiscount']);
     }
 
     #[Test]

@@ -91,11 +91,18 @@ class OrderService
             $quote = $this->pricing->quote($user, $lines, $payload['bundle_ids'] ?? [], $coupon);
 
             foreach ($lines as $index => ['product' => $product, 'qty' => $qty]) {
-                $order->items()->create([
-                    'product_id' => $product->id,
-                    'quantity' => $qty,
-                    'price' => $quote['lines'][$index]['unitPrice'],
-                ]);
+                // An earned gift is saved as its own line at 0, so the order, emails and invoice show it free.
+                $gift = (int) ($quote['lines'][$index]['giftQty'] ?? 0);
+                if ($qty > $gift) {
+                    $order->items()->create([
+                        'product_id' => $product->id,
+                        'quantity' => $qty - $gift,
+                        'price' => $quote['lines'][$index]['unitPrice'],
+                    ]);
+                }
+                if ($gift > 0) {
+                    $order->items()->create(['product_id' => $product->id, 'quantity' => $gift, 'price' => 0]);
+                }
 
                 $product->decrement('quantity', $qty);
             }
@@ -123,8 +130,9 @@ class OrderService
                 }
             }
 
-            $discount = $quote['discount'];
-            $subtotal = $quote['subtotal'];
+            // Gift lines are already saved at 0, so their value is not a discount on the order.
+            $discount = round($quote['discount'] - ($quote['giftDiscount'] ?? 0), 2);
+            $subtotal = $quote['subtotal'] - ($quote['giftDiscount'] ?? 0);
             $shippingCost = $quote['shipping'];
 
             $order->total = $subtotal - $discount + $shippingCost;
