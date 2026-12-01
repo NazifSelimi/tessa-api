@@ -242,6 +242,21 @@ class AuthController extends Controller
         return ApiResponse::ok(['deleted' => true]);
     }
 
+    /**
+     * The customer disconnects Google, Facebook or Apple from their account.
+     * We keep no access token from these services, only the account id that
+     * links them; removing it means that service no longer signs in here.
+     * Signing in with it again later links it again (same verified email).
+     * Email/phone and password sign-in keep working ("Forgot password" sets one).
+     */
+    public function unlinkSocial(Request $request, string $provider)
+    {
+        $user = $request->user();
+        $user->forceFill([$provider . '_id' => null])->save();
+
+        return ApiResponse::ok(new UserResource($user->fresh()));
+    }
+
     public function logoutOthers(Request $request)
     {
         return ApiResponse::ok(['signed_out' => $this->revokeOtherTokens($request)]);
