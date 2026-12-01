@@ -11,20 +11,15 @@ final class TranslatedText
 {
     public const LOCALES = ['mk', 'shq', 'en'];
 
-    private const ORDER = ['en', 'mk', 'shq'];
-
     public static function pick(?array $translations, string $field, ?string $plain = null, ?string $locale = null): ?string
     {
         $locale ??= ContentLocale::current();
         $locale = $locale === 'sq' ? 'shq' : $locale;
-        foreach (array_unique([$locale, ...self::ORDER]) as $code) {
-            $value = trim((string) ($translations[$code][$field] ?? ''));
-            if ($value !== '') {
-                return $value;
-            }
-        }
+        // The plain text is the English one (saved that way), so it comes right after English.
+        $plain = trim((string) $plain) !== '' ? $plain : null;
+        $text = fn (string $code) => trim((string) ($translations[$code][$field] ?? '')) ?: null;
 
-        return $plain;
+        return $text($locale) ?? $text('en') ?? $plain ?? $text('mk') ?? $text('shq');
     }
 
     /** Validation rules for a "translations" input carrying the given text fields (field => max length). */
