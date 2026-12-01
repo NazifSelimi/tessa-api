@@ -168,9 +168,41 @@ class SalonOfferGiftsTest extends TestCase
 
         $this->assertEquals(20 * 300, $this->quote($this->items(20, ['duster' => 1]))['subtotal']);
 
-        $this->withToken($this->stylist->createToken('t')->plainTextToken)
-            ->postJson('/api/v1/cart/quote', ['items' => $this->items(19, ['duster' => 1]), 'bundle_ids' => [$this->deal->id]])
-            ->assertStatus(422);
+        // Not earned: the cart is still priced (so it can drop the gift), but it cannot be ordered.
+        $this->quote($this->items(19, ['duster' => 1]));
+        $this->withToken($this->stylist->createToken('t')->plainTextToken)->postJson('/api/v1/orders', [
+            'items' => $this->items(19, ['duster' => 1]),
+            'bundle_ids' => [$this->deal->id],
+            'shipping_address' => [
+                'firstName' => 'Ana', 'lastName' => 'Test', 'email' => 'ana@example.com', 'phone' => '070111222',
+                'address' => '1 Street', 'city' => 'Skopje', 'state' => 'MK', 'zip' => '1000',
+            ],
+            'payment_method' => 'cod',
+        ])->assertStatus(422);
+    }
+
+    #[Test]
+    public function gifts_stay_free_next_to_a_colour_deal_on_the_same_colours()
+    {
+        // "бои по избор": 30 colours = 3 free, picked after the salon offer.
+        $colours = Bundle::create([
+            'name' => 'Бои по избор ' . Str::random(4), 'audience' => 'stylist', 'promotion_type' => Bundle::MIX_MATCH, 'is_active' => true,
+            'product_family_id' => $this->shade->product_family_id,
+            'tiers' => [['min' => 30, 'free' => 3]],
+        ]);
+        $quote = $this->withToken($this->stylist->createToken('t')->plainTextToken)
+            ->postJson('/api/v1/cart/quote', [
+                'items' => $this->items(100, ['duster' => 1, 'detangler' => 1, 'scissors' => 1, 'kit' => 1]),
+                'bundle_ids' => [$this->deal->id, $colours->id],
+            ])->assertOk()->json('data');
+
+        $this->assertEqualsCanonicalizing([(string) $this->deal->id, (string) $colours->id], $quote['appliedBundleIds']);
+        $this->assertSame([], $quote['replacedBundles']);
+        foreach ($this->gifts as $name => $gift) {
+            $this->assertSame([1, 0], [$this->giftLines($quote)[$gift->id][0], (int) $this->giftLines($quote)[$gift->id][1]], "$name free");
+        }
+        // The colour deal still takes 3 colours off.
+        $this->assertEquals(3 * 300, $quote['bundleDiscount']);
     }
 
     #[Test]
