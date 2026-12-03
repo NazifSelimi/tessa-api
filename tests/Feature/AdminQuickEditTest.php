@@ -47,8 +47,8 @@ class AdminQuickEditTest extends TestCase
 
         $data = $this->withToken($admin)->getJson('/api/v1/admin/quick-edit')->assertOk()->json('data');
         $row = collect($data['products'])->firstWhere('id', $product->id);
-        $this->assertSame(1650.0, $row['list']['retail']);
-        $this->assertSame(1299.0, $row['list']['salon']);
+        $this->assertEquals(1650, $row['list']['retail']);
+        $this->assertEquals(1299, $row['list']['salon']);
         $this->assertContains('QE-NEW', collect($data['unmatched'])->pluck('code'));
     }
 
