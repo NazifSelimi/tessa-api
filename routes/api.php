@@ -161,6 +161,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('/products/{id}', [AdminProductController::class, 'update']);
             Route::delete('/products/{id}', [AdminProductController::class, 'destroy']);
             Route::put('/products/{id}/stock', [AdminProductController::class, 'updateStock']);
+            // Quick edit: price, salon price, stock and visibility of every product next to the price list
+            Route::get('/quick-edit', [\App\Http\Controllers\Api\V1\Admin\AdminQuickEditController::class, 'index']);
+            Route::patch('/quick-edit/products/{product}', [\App\Http\Controllers\Api\V1\Admin\AdminQuickEditController::class, 'update']);
+            Route::post('/quick-edit/products/{product}/undo', [\App\Http\Controllers\Api\V1\Admin\AdminQuickEditController::class, 'undo']);
+            Route::post('/quick-edit/price-list', [\App\Http\Controllers\Api\V1\Admin\AdminQuickEditController::class, 'uploadList']);
+            Route::patch('/quick-edit/price-list/{item}', [\App\Http\Controllers\Api\V1\Admin\AdminQuickEditController::class, 'updateListItem']);
             Route::post('/products/bulk-update', [AdminProductController::class, 'bulkUpdate']);
             Route::get('/catalogue-review', [CatalogueReviewController::class, 'index'])->middleware('feature:supplier_list');
             Route::post('/catalogue-review/{itemKey}/confirm-match', [CatalogueReviewController::class, 'confirmMatch'])->middleware('feature:supplier_list');
