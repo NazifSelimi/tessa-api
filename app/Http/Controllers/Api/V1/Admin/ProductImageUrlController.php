@@ -56,8 +56,14 @@ class ProductImageUrlController extends Controller
     private function download(string $url): string
     {
         for ($hop = 0; $hop < 4; $hop++) {
-            $this->assertPublic($url);
-            $response = Http::timeout(15)->withOptions(['allow_redirects' => false])
+            $ip = $this->assertPublic($url);
+            $parts = parse_url($url);
+            $port = $parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80);
+            // Connect to the address that was checked, over IPv4 only: a second DNS answer
+            // (rebinding) or an internal IPv6 address can't slip in between check and download.
+            $response = Http::timeout(15)->withOptions(['allow_redirects' => false, 'force_ip_resolve' => 'v4', 'curl' => [
+                CURLOPT_RESOLVE => ["{$parts['host']}:{$port}:{$ip}"],
+            ]])
                 ->withHeaders(['User-Agent' => 'Mozilla/5.0 (product photo import)', 'Accept' => 'image/*'])
                 ->get($url);
             if ($response->redirect() && $response->header('Location')) {
@@ -73,14 +79,23 @@ class ProductImageUrlController extends Controller
         abort(422, 'Too many redirects.');
     }
 
-    private function assertPublic(string $url): void
+    /** @return string the checked public IPv4 address to connect to */
+    private function assertPublic(string $url): string
     {
         $parts = parse_url($url);
         abort_unless(in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true) && !empty($parts['host']), 422, 'Use an http or https image address.');
-        $ips = gethostbynamel($parts['host']) ?: [];
+        $ips = $this->resolve($parts['host']);
         abort_if($ips === [], 422, 'That address could not be found.');
         foreach ($ips as $ip) {
             abort_unless(filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE), 422, 'That address is not allowed.');
         }
+
+        return $ips[0];
+    }
+
+    /** IPv4 addresses of a host name; a separate method so tests need no DNS. */
+    protected function resolve(string $host): array
+    {
+        return gethostbynamel($host) ?: [];
     }
 }
