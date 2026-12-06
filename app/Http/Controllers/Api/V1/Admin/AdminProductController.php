@@ -233,10 +233,7 @@ class AdminProductController extends Controller
             return ApiResponse::error('Cannot delete product with existing orders', 400);
         }
 
-        $product->images()->get()->each->delete();
-        $product->translations()->delete();
-        $product->sale()->delete();
-        $product->delete();
+        $this->productService->delete($product);
 
         return ApiResponse::ok(null, 200, [], 'Product deleted successfully');
     }

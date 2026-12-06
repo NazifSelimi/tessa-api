@@ -6,7 +6,6 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Builder;
-use Exception;
 
 
 class ProductService
@@ -187,9 +186,9 @@ class ProductService
     public function delete(Product $product): void
     {
         DB::transaction(function () use ($product) {
-
+            // One by one so each photo's files are removed too (model events).
+            $product->images()->get()->each->delete();
             $product->translations()->delete();
-            $product->images()->delete();
             $product->sale()->delete();
 
             $product->delete();
@@ -247,43 +246,6 @@ class ProductService
     /* ===================================================== */
     /* PRODUCTS ON SALE                                      */
     /* ===================================================== */
-
-    /**
-     * Currently has no in-repository caller. Retain only if a scheduled job or
-     * external consumer depends on it; otherwise remove it with a regression
-     * test rather than allowing a second, undocumented sale-query contract.
-     */
-    public function activeSales()
-    {
-        return Product::whereHas('sale', function ($query) {
-            $query->where('start_date', '<=', now())
-                ->where('end_date', '>=', now());
-        })
-            ->with(['sale', 'images', 'catalogCollections'])
-            ->get();
-    }
-
-    /* ===================================================== */
-    /* STOCK CONTROL                                         */
-    /* ===================================================== */
-
-    public function reduceStock(Product $product, int $quantity): void
-    {
-        if (!$product->inStock($quantity)) {
-            throw new Exception('Insufficient stock.');
-        }
-
-        $product->decrement('quantity', $quantity);
-    }
-
-    /* ===================================================== */
-    /* PRICE RESOLUTION                                      */
-    /* ===================================================== */
-
-    public function resolvePrice(Product $product, bool $isStylist = false): float
-    {
-        return $product->resolvePrice($isStylist);
-    }
 
     /* ===================================================== */
     /* PRIVATE METHODS                                       */

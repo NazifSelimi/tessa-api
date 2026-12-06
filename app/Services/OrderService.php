@@ -184,13 +184,6 @@ class OrderService
         return $order;
     }
 
-    public function updateStatus(Order $order, int $status): Order
-    {
-        $order->update(['status' => $status]);
-        $this->referrals->syncOrder($order);
-        return $order;
-    }
-
     public function cancelOrder(Order $order): Order
     {
         // Idempotency: already cancelled → no-op
