@@ -40,7 +40,7 @@ class DeliverabilityCheck
             default => $this->item('dmarc', 'DMARC (policy)', 'ok', $dmarc),
         };
 
-        $mx = @dns_get_record('send.' . $domain, DNS_MX) ?: @dns_get_record($domain, DNS_MX) ?: [];
+        $mx = $this->records('send.' . $domain, DNS_MX) ?: $this->records($domain, DNS_MX);
         $checks[] = $mx
             ? $this->item('mx', 'Bounce / reply handling (MX)', 'ok', collect($mx)->pluck('target')->implode(', '))
             : $this->item('mx', 'Bounce / reply handling (MX)', 'warn', null, 'No MX record: bounces and replies to this address cannot be received. Set Reply-to to a real mailbox.');
@@ -55,7 +55,7 @@ class DeliverabilityCheck
 
     private function txt(string $host, string $prefix): ?string
     {
-        foreach (@dns_get_record($host, DNS_TXT) ?: [] as $record) {
+        foreach ($this->records($host, DNS_TXT) as $record) {
             $value = $record['txt'] ?? implode('', $record['entries'] ?? []);
             if (stripos($value, $prefix) !== false) {
                 return mb_substr($value, 0, 200);
@@ -67,9 +67,15 @@ class DeliverabilityCheck
 
     private function cname(string $host): ?string
     {
-        $records = @dns_get_record($host, DNS_CNAME) ?: [];
+        $records = $this->records($host, DNS_CNAME);
 
         return $records[0]['target'] ?? null;
+    }
+
+    /** One DNS lookup; a separate method so tests can answer without the internet. */
+    protected function records(string $host, int $type): array
+    {
+        return @dns_get_record($host, $type) ?: [];
     }
 
     private function rootDomain(string $domain): string
