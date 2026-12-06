@@ -82,6 +82,11 @@ class StylistRequestService
             return ['approved' => false, 'error' => 'User is already a stylist', 'code' => 422];
         }
 
+        // Turning an admin into a stylist would take their admin rights away.
+        if ($stylistRequest->user->isAdmin()) {
+            return ['approved' => false, 'error' => 'An admin account cannot become a stylist', 'code' => 422];
+        }
+
         // Upgrade user role (explicit — role is not mass-assignable)
         $stylistRequest->user->role = User::ROLE_STYLIST;
         $stylistRequest->user->request_submitted = true;

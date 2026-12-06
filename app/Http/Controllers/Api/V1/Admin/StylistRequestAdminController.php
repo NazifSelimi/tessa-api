@@ -19,7 +19,7 @@ class StylistRequestAdminController extends Controller
     public function index(Request $request)
     {
         $filters = $request->only(['search', 'status']);
-        $perPage = (int) ($request->per_page ?? 20);
+        $perPage = min(100, max(1, (int) ($request->per_page ?? 20)));
 
         $requests = $this->stylistRequestService->listFiltered($filters, $perPage);
 
@@ -79,7 +79,7 @@ class StylistRequestAdminController extends Controller
     public function reject(Request $request, $id)
     {
         // Optional reason for rejection (sent only in email, not stored)
-        $reason = $request->input('reason');
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:1000']])['reason'] ?? null;
 
         $this->stylistRequestService->reject($id, $reason);
 
