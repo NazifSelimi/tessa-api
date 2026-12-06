@@ -34,7 +34,7 @@ class AdminDistributorController extends Controller
             $query->where('used', filter_var($request->query('used'), FILTER_VALIDATE_BOOLEAN));
         }
 
-        $perPage = (int) $request->query('per_page', 20);
+        $perPage = min(100, max(1, (int) $request->query('per_page', 20)));
         $codes = $query->paginate($perPage);
 
         return ApiResponse::ok(

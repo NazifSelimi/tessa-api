@@ -13,8 +13,15 @@ class ReportService
      */
     public function getSalesReport(string $startDate, string $endDate, string $groupBy = 'day'): array
     {
+        // Whole days, end day included; cancelled orders are not sales.
+        $range = [
+            \Illuminate\Support\Carbon::parse($startDate)->startOfDay(),
+            \Illuminate\Support\Carbon::parse($endDate)->endOfDay(),
+        ];
+
         // Get overall stats
-        $overallStats = Order::whereBetween('created_at', [$startDate, $endDate])
+        $overallStats = Order::whereBetween('created_at', $range)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->selectRaw('
                 SUM(total) as total_sales,
                 COUNT(*) as total_orders,
@@ -30,7 +37,8 @@ class ReportService
         };
 
         // Get chart data
-        $chartData = Order::whereBetween('created_at', [$startDate, $endDate])
+        $chartData = Order::whereBetween('created_at', $range)
+            ->where('status', '!=', Order::STATUS_CANCELLED)
             ->selectRaw("
                 DATE_FORMAT(created_at, '{$dateFormat}') as date,
                 SUM(total) as sales,
@@ -71,9 +79,9 @@ class ReportService
     {
         return Item::query()
             ->join('products', 'items.product_id', '=', 'products.id')
-            ->select('products.id', 'products.name', 'products.price', 'products.image', 'products.visible_to_guests', 'products.visible_to_customers', 'products.visible_to_stylists')
+            ->select('products.id', 'products.name', 'products.price', 'products.visible_to_guests', 'products.visible_to_customers', 'products.visible_to_stylists')
             ->selectRaw('SUM(items.quantity) as total_sold, SUM(items.price * items.quantity) as revenue')
-            ->groupBy('products.id', 'products.name', 'products.price', 'products.image', 'products.visible_to_guests', 'products.visible_to_customers', 'products.visible_to_stylists')
+            ->groupBy('products.id', 'products.name', 'products.price', 'products.visible_to_guests', 'products.visible_to_customers', 'products.visible_to_stylists')
             ->orderByDesc('total_sold')
             ->limit(10)
             ->get()
@@ -83,7 +91,7 @@ class ReportService
                     'name' => $product->name,
                     'visibleTo' => Product::audiencesOfRow($product),
                     'price' => (float) $product->price,
-                    'image' => $product->image,
+                    'image' => $this->imageUrl($product->id),
                     'totalSold' => $product->total_sold,
                     'revenue' => number_format($product->revenue, 2),
                 ];
@@ -94,7 +102,7 @@ class ReportService
     {
         return Product::where('quantity', '>', 0)
             ->where('quantity', '<', 10)
-            ->select('id', 'name', 'quantity', 'price', 'image', 'visible_to_guests', 'visible_to_customers', 'visible_to_stylists')
+            ->select('id', 'name', 'quantity', 'price', 'visible_to_guests', 'visible_to_customers', 'visible_to_stylists')
             ->orderBy('quantity')
             ->limit(10)
             ->get()
@@ -105,7 +113,7 @@ class ReportService
                     'visibleTo' => Product::audiencesOfRow($product),
                     'quantity' => $product->quantity,
                     'price' => (float) $product->price,
-                    'image' => $product->image,
+                    'image' => $this->imageUrl($product->id),
                 ];
             });
     }
@@ -113,7 +121,7 @@ class ReportService
     protected function getOutOfStockProducts()
     {
         return Product::where('quantity', 0)
-            ->select('id', 'name', 'price', 'image', 'visible_to_guests', 'visible_to_customers', 'visible_to_stylists')
+            ->select('id', 'name', 'price', 'visible_to_guests', 'visible_to_customers', 'visible_to_stylists')
             ->limit(10)
             ->get()
             ->map(function ($product) {
@@ -122,8 +130,14 @@ class ReportService
                     'name' => $product->name,
                     'visibleTo' => Product::audiencesOfRow($product),
                     'price' => (float) $product->price,
-                    'image' => $product->image,
+                    'image' => $this->imageUrl($product->id),
                 ];
             });
+    }
+
+    /** Products keep their photos in the images table (there is no products.image column). */
+    private function imageUrl($productId): ?string
+    {
+        return Product::with('images')->find($productId)?->primaryImage()?->publicUrl();
     }
 }
