@@ -420,7 +420,8 @@ class AuthController extends Controller
     {
         $redirect = trim((string) $redirect);
 
-        if ($redirect === '') {
+        // '//host' and '/\host' are other websites to a browser: never send a shopper there.
+        if ($redirect === '' || str_starts_with($redirect, '//') || str_starts_with($redirect, '/\\') || str_starts_with($redirect, '\\')) {
             return '/';
         }
 
