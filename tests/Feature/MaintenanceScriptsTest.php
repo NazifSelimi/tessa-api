@@ -137,4 +137,110 @@ class MaintenanceScriptsTest extends TestCase
             $this->assertSame('hidden', Product::findOrFail((int) $hiddenId)->quiz_mode);
         }
     }
+
+    // ------------------------------------------------------ hair data mapping
+
+    private function hairTags(): array
+    {
+        foreach ([1 => 'Straight', 3 => 'Curly', 7 => 'Normal'] as $id => $name) {
+            \Illuminate\Support\Facades\DB::table('hair_types')->updateOrInsert(['id' => $id], ['name' => $name]);
+        }
+        foreach ([1 => 'Dryness', 2 => 'Frizz'] as $id => $name) {
+            \Illuminate\Support\Facades\DB::table('hair_concerns')->updateOrInsert(['id' => $id], ['name' => $name]);
+        }
+        $curly = Product::factory()->create(['name' => 'Zz Curl Cream', 'category_id' => Category::factory()->create()->id]);
+        $curly->translations()->create(['locale' => \App\Support\ContentLocale::current(), 'description' => 'For curly hair, fights frizz']);
+        $plain = Product::factory()->create(['name' => 'Zz Plain']);
+        $plain->forceFill(['description' => ''])->save();
+
+        return [$curly, $plain];
+    }
+
+    #[Test]
+    public function hair_tags_are_only_previewed_in_a_dry_run(): void
+    {
+        [$curly] = $this->hairTags();
+
+        $this->artisan('products:map-hair-data', ['--dry' => true])
+            ->expectsOutputToContain('SKIP')
+            ->expectsOutputToContain('DRY RUN')
+            ->assertSuccessful();
+
+        $this->assertSame(0, $curly->hairTypes()->count());
+    }
+
+    #[Test]
+    public function replacing_hand_set_hair_tags_needs_a_yes(): void
+    {
+        [$curly] = $this->hairTags();
+        $handSet = Product::factory()->create();
+        $handSet->hairTypes()->attach(1);
+
+        $this->artisan('products:map-hair-data')
+            ->expectsConfirmation('This REPLACES all 1 hair-quiz tags, including tags set by hand in Admin -> Hair quiz. Continue?', 'no')
+            ->expectsOutputToContain('No tags were changed')
+            ->assertFailed();
+        $this->assertSame(1, $handSet->hairTypes()->count());
+
+        $this->artisan('products:map-hair-data', ['--force' => true])->expectsOutputToContain('Pivot tables populated')->assertSuccessful();
+        $this->assertSame([3], $curly->hairTypes()->pluck('hair_types.id')->all());
+        $this->assertContains(2, $curly->hairConcerns()->pluck('hair_concerns.id')->all());
+    }
+
+    // ------------------------------------------------ stylist invitation import
+
+    private function invitationCsv(array $rows, ?array $headers = null): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'inv') . '.csv';
+        $handle = fopen($path, 'w');
+        fputcsv($handle, $headers ?? ['source_reference', 'display_name', 'email', 'phone', 'address', 'city', 'postal_code', 'business_name', 'business_address', 'business_city', 'business_phone']);
+        foreach ($rows as $row) {
+            fputcsv($handle, $row);
+        }
+        fclose($handle);
+
+        return $path;
+    }
+
+    #[Test]
+    public function stylist_invitations_are_imported_skipping_known_and_unreachable_people(): void
+    {
+        \App\Models\User::factory()->create(['email' => 'known@example.com', 'phone' => '070 111 222']);
+        $csv = $this->invitationCsv([
+            ['zz-1', 'Salon One', 'one@example.com', '', 'Street 1', 'Skopje', '1000', '', '', '', ''],
+            ['zz-2', 'Known Salon', 'KNOWN@example.com', '', '', '', '', '', '', '', ''],
+            ['zz-3', 'Known Phone', '', '+389 70 111 222', '', '', '', '', '', '', ''],
+            ['zz-4', 'No Contact', '', '', '', '', '', '', '', '', ''],
+            ['zz-5', '', 'nameless@example.com', '', '', '', '', '', '', '', ''],
+        ]);
+
+        $this->artisan('stylist-invitations:import', ['path' => $csv, '--dry-run' => true])
+            ->expectsOutputToContain('Eligible: 1')
+            ->expectsOutputToContain('Skipped without contact: 1')
+            ->expectsOutputToContain('Skipped existing account: 2')
+            ->assertSuccessful();
+        $this->assertSame(0, \App\Models\StylistInvitation::where('source_reference', 'zz-1')->count());
+
+        $export = sys_get_temp_dir() . '/zz-invites-' . Str::random(6) . '/links.csv';
+        $this->artisan('stylist-invitations:import', ['path' => $csv, '--activation-export' => $export])->expectsOutputToContain('Created: 1')->assertSuccessful();
+
+        $invitation = \App\Models\StylistInvitation::where('source_reference', 'zz-1')->firstOrFail();
+        $this->assertSame('Salon One', $invitation->business_name, 'the business name defaults to the display name');
+        $this->assertSame('Street 1', $invitation->business_address);
+        $lines = array_map('str_getcsv', file($export));
+        $this->assertSame(['source_reference', 'display_name', 'activation_url', 'expires_at'], $lines[0]);
+        $this->assertStringContainsString('/stylist/activate/', $lines[1][2]);
+        unlink($csv);
+        unlink($export);
+    }
+
+    #[Test]
+    public function an_unreadable_file_or_wrong_headings_stop_the_import(): void
+    {
+        $this->artisan('stylist-invitations:import', ['path' => '/nope.csv'])->expectsOutputToContain('Cannot read CSV file')->assertFailed();
+
+        $csv = $this->invitationCsv([['x']], ['name', 'email']);
+        $this->artisan('stylist-invitations:import', ['path' => $csv])->expectsOutputToContain('headers do not match')->assertFailed();
+        unlink($csv);
+    }
 }

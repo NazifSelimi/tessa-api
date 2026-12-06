@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class MapProductHairData extends Command
 {
-    protected $signature = 'products:map-hair-data {--dry : Preview without writing to DB}';
+    protected $signature = 'products:map-hair-data {--dry : Preview without writing to DB} {--force : Replace all tags without asking}';
     protected $description = 'Map products to hair types and concerns based on description keywords';
 
     /*
@@ -131,16 +131,26 @@ class MapProductHairData extends Command
             return self::SUCCESS;
         }
 
-        // Truncate existing pivots and insert fresh
-        DB::table('product_hair_type')->truncate();
-        DB::table('product_hair_concern')->truncate();
+        $existing = DB::table('product_hair_type')->count() + DB::table('product_hair_concern')->count();
+        if ($existing > 0 && ! $this->option('force') && ! $this->confirm(
+            "This REPLACES all {$existing} hair-quiz tags, including tags set by hand in Admin -> Hair quiz. Continue?"
+        )) {
+            $this->warn('Stopped. No tags were changed.');
 
-        foreach (array_chunk($typeInserts, 500) as $chunk) {
-            DB::table('product_hair_type')->insert($chunk);
+            return self::FAILURE;
         }
-        foreach (array_chunk($concernInserts, 500) as $chunk) {
-            DB::table('product_hair_concern')->insert($chunk);
-        }
+
+        // Replace the tags in one transaction (not TRUNCATE): if anything fails, the old tags stay.
+        DB::transaction(function () use ($typeInserts, $concernInserts) {
+            DB::table('product_hair_type')->delete();
+            DB::table('product_hair_concern')->delete();
+            foreach (array_chunk($typeInserts, 500) as $chunk) {
+                DB::table('product_hair_type')->insert($chunk);
+            }
+            foreach (array_chunk($concernInserts, 500) as $chunk) {
+                DB::table('product_hair_concern')->insert($chunk);
+            }
+        });
 
         $this->info('✅  Done! Pivot tables populated.');
 

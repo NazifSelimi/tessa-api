@@ -120,8 +120,9 @@ class ImportStylistInvitations extends Command
 
     private function normalizePhone(?string $value): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $value);
-        return $digits !== '' ? $digits : null;
+        // 070 111 222, +389 70 111 222 and 0038970111222 are the same number.
+        return \App\Services\Messaging\PhoneNumber::normalize($value)
+            ?? (($digits = preg_replace('/\D+/', '', (string) $value)) !== '' ? $digits : null);
     }
 
     private function fillBusinessDefaults(array $attributes): array
