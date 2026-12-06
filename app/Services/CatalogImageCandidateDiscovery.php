@@ -111,7 +111,7 @@ class CatalogImageCandidateDiscovery
     {
         try {
             $response = Http::accept('image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8')
-                ->timeout(20)->retry(2, 700)->get($url);
+                ->timeout(20)->retry(2, 700, throw: false)->get($url);
             if (! $response->successful()) {
                 return ['downloaded_path' => null, 'validation_status' => 'download_failed', 'validation_notes' => 'HTTP ' . $response->status()];
             }
@@ -240,7 +240,7 @@ class CatalogImageCandidateDiscovery
     private function get(string $url): ?string
     {
         try {
-            $response = Http::accept('text/html,application/xml,image/*')->timeout(15)->retry(2, 500)->get($url);
+            $response = Http::accept('text/html,application/xml,image/*')->timeout(15)->retry(2, 500, throw: false)->get($url);
             if (! $response->successful()) {
                 $this->failures[$url] = 'HTTP ' . $response->status();
                 return null;
