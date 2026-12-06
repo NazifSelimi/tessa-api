@@ -87,6 +87,15 @@ class AdminUserService
                 $roleMap = ['admin' => User::ROLE_ADMIN, 'stylist' => User::ROLE_STYLIST, 'user' => User::ROLE_USER];
                 $roleValue = $roleMap[$roleValue] ?? User::ROLE_USER;
             }
+            // Never leave the shop without an admin: no demoting yourself or the last admin.
+            if ($user->isAdmin() && (int) $roleValue !== User::ROLE_ADMIN) {
+                if ((int) auth()->id() === (int) $user->id) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['role' => ['You cannot remove your own admin rights.']]);
+                }
+                if (User::where('role', User::ROLE_ADMIN)->count() <= 1) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['role' => ['The shop needs at least one admin.']]);
+                }
+            }
             $user->role = (int) $roleValue;
             unset($data['role']);
         }

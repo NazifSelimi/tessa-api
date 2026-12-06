@@ -87,6 +87,12 @@ class CouponService
     public function delete($id): array
     {
         $coupon = Coupon::findOrFail($id);
+
+        // Orders keep a link to their coupon; the database refuses to delete it then.
+        if ($coupon->orders()->withTrashed()->exists()) {
+            return ['deleted' => false, 'error' => 'Orders used this coupon, so it stays for the records. Set its quantity to 0 to stop it.'];
+        }
+
         $coupon->delete();
 
         return ['deleted' => true];

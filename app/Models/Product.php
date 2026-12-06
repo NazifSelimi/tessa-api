@@ -199,9 +199,10 @@ class Product extends Model
         return $this->belongsTo(ProductFamily::class);
     }
 
+    /** Orders this product was bought in, through the order lines (items); there is no order_product table. */
     public function orders(): BelongsToMany
     {
-        return $this->belongsToMany(Order::class)->withTimestamps();
+        return $this->belongsToMany(Order::class, 'items', 'product_id', 'order_id')->withPivot(['quantity', 'price'])->withTimestamps();
     }
 
     public function items(): HasMany
