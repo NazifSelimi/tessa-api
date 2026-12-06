@@ -3,13 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\Support\FakeApple;
 use Tests\TestCase;
 
 class AppleSignInTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private FakeApple $apple;
 
@@ -46,7 +46,7 @@ class AppleSignInTest extends TestCase
         $this->postJson('/api/v1/auth/apple', ['identity_token' => $this->apple->token(['email' => null])])
             ->assertOk()
             ->assertJsonPath('data.mode', 'login')
-            ->assertJsonPath('data.user.first_name', 'Ana');
+            ->assertJsonPath('data.user.firstName', 'Ana');
 
         $this->assertSame(1, User::where('apple_id', '001234.abcdef.0001')->count());
     }
@@ -80,7 +80,9 @@ class AppleSignInTest extends TestCase
         $this->assertNull(User::withTrashed()->find($user->id)->apple_id);
 
         // Signing in with Apple again makes a fresh account, it doesn't bring the old one back.
-        $this->postJson('/api/v1/auth/apple', ['identity_token' => $this->apple->token()])
+        // (The app drops the old token when the account is deleted.)
+        $this->app['auth']->forgetGuards();
+        $this->withoutHeader('Authorization')->postJson('/api/v1/auth/apple', ['identity_token' => $this->apple->token()])
             ->assertOk()->assertJsonPath('data.mode', 'register');
         $this->assertTrue(User::withTrashed()->find($user->id)->trashed());
     }

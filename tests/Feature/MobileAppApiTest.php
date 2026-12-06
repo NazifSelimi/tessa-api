@@ -4,13 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\DeviceToken;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class MobileAppApiTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     public function test_app_origins_pass_cors(): void
     {
@@ -41,7 +41,7 @@ class MobileAppApiTest extends TestCase
         $this->get('/api/v1/auth/oauth/google/redirect?intent=login&client=evil')->assertRedirect();
         $this->assertSame('web', Cache::get($key)['client'] ?? null);
 
-        \Illuminate\Support\Str::createRandomStringsUsingNormalFactory();
+        \Illuminate\Support\Str::createRandomStringsNormally();
     }
 
     public function test_web_sign_in_still_returns_to_the_website(): void
