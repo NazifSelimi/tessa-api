@@ -17,10 +17,8 @@ class CheckoutController extends Controller
 
     public function checkout(StoreOrderRequest $request)
     {
+        // CheckBearerToken has already refused an expired or unknown token (401).
         $user = $request->bearerToken() ? ApiUserResolver::fromRequest($request) : $request->user();
-        if ($request->bearerToken() && !$user) {
-            return ApiResponse::error(__('Your session has expired. Please sign in again.'), 401);
-        }
         $order = $this->checkoutAction->execute(
             $user,
             $request->validated()

@@ -633,10 +633,6 @@ class AuthController extends Controller
             $user->last_name = $lastName;
         }
 
-        if ($name !== '' && property_exists($user, 'name') && ($user->name ?? '') === '') {
-            $user->name = $name;
-        }
-
         $user->{$providerField} = $providerId;
         $user->email_verified_at = $user->email_verified_at ?? ($emailVerified ? now() : null);
 

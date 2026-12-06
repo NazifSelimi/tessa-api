@@ -40,9 +40,4 @@ final class ApiUserResolver
 
         return $tokenable instanceof User ? $tokenable : null;
     }
-
-    public static function canAccessStylistOnlyProducts(?User $user): bool
-    {
-        return $user?->isStylist() || $user?->isAdmin();
-    }
 }
