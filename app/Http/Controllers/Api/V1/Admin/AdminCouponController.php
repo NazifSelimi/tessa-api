@@ -22,7 +22,7 @@ class AdminCouponController extends Controller
     public function index(Request $request)
     {
         $filters = $request->only(['status', 'search']);
-        $perPage = $request->per_page ?? 20;
+        $perPage = min(100, max(1, (int) ($request->per_page ?? 20)));
 
         $coupons = $this->couponService->listFiltered($filters, $perPage);
 

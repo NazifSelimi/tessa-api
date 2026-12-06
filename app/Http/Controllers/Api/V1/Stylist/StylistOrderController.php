@@ -19,7 +19,7 @@ class StylistOrderController extends Controller
      */
     public function index(Request $request)
     {
-        $perPage = $request->per_page ?? 20;
+        $perPage = min(100, max(1, (int) ($request->per_page ?? 20)));
         $orders = $this->stylistOrderService->listByUser($request->user(), $perPage);
 
         return ApiResponse::ok(

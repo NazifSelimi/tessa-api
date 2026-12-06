@@ -17,7 +17,7 @@ class AdminOrderController extends Controller
     public function index(Request $request)
     {
         $filters = $request->only(['status', 'date_from', 'date_to', 'search', 'trashed']);
-        $perPage = $request->per_page ?? 20;
+        $perPage = min(100, max(1, (int) ($request->per_page ?? 20)));
 
         $orders = $this->adminOrderService->listFiltered($filters, $perPage);
 
