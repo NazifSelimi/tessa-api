@@ -243,4 +243,122 @@ class MaintenanceScriptsTest extends TestCase
         $this->artisan('stylist-invitations:import', ['path' => $csv])->expectsOutputToContain('headers do not match')->assertFailed();
         unlink($csv);
     }
+
+    // ------------------------------------------------- supplier price list
+
+    private function supplierCsv(string $body): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sup') . '.csv';
+        file_put_contents($path, $body);
+
+        return $path;
+    }
+
+    #[Test]
+    public function the_supplier_list_is_previewed_then_imported_without_touching_existing_products(): void
+    {
+        $existing = Product::factory()->create(['name' => 'Zz Kept Name', 'price' => 999]);
+        $existing->forceFill(['manufacturer_code' => 'ZZS-1'])->save();
+        $csv = $this->supplierCsv(implode("\n", [
+            'Code,Description,Retail,Wholesale',
+            'ZZS-1,Нешто друго,100,80',
+            'ZZS-2,Fanola No Yellow Shampoo 350ml,"1,350",900',
+            'ZZS-3,RR Real Star Маска 500ml,1200,',
+            'ZZS-4,,500,400',
+            'ZZS-5,Nothing,abc,1',
+            'ZZS-6,Too,many,columns,here',
+        ]) . "\n");
+
+        $this->artisan('catalog:import-supplier', ['source' => $csv])
+            ->expectsOutputToContain('Dry run only')
+            ->assertSuccessful();
+        $this->assertNull(Product::where('manufacturer_code', 'ZZS-2')->first());
+
+        $this->artisan('catalog:import-supplier', ['source' => $csv, '--apply' => true, '--batch' => 'zz-batch'])
+            ->expectsOutputToContain('Existing products were not altered')
+            ->assertSuccessful();
+
+        $this->assertSame('Zz Kept Name', $existing->fresh()->name);
+        $shampoo = Product::where('manufacturer_code', 'ZZS-2')->firstOrFail();
+        $this->assertSame('Fanola', $shampoo->brand->name);
+        $this->assertSame('Shampoo', $shampoo->category->name);
+        $this->assertEquals(1350, $shampoo->price);
+        $this->assertSame(0, (int) $shampoo->quantity);
+        $this->assertSame('zz-batch', $shampoo->images()->first()->metadata['import_batch']);
+
+        $mask = Product::where('manufacturer_code', 'ZZS-3')->firstOrFail();
+        $this->assertSame('RR Real Star Maska 500ml', $mask->name, 'Cyrillic becomes Latin');
+        $this->assertSame('Rr Line', $mask->brand->name);
+        $this->assertEquals(1200, $mask->stylist_price, 'no wholesale price: the retail price is kept');
+        $this->assertTrue($mask->images()->first()->metadata['wholesale_missing']);
+        $this->assertNull(Product::where('manufacturer_code', 'ZZS-4')->first());
+        $this->assertNull(Product::where('manufacturer_code', 'ZZS-5')->first());
+        unlink($csv);
+    }
+
+    #[Test]
+    public function imported_names_can_be_refreshed_but_hand_made_products_are_never_renamed(): void
+    {
+        $first = $this->supplierCsv("code,description,retail,wholesale\nZZR-1,Шампон 250ml,300,200\n");
+        $this->artisan('catalog:import-supplier', ['source' => $first, '--apply' => true])->assertSuccessful();
+        $manual = Product::factory()->create(['name' => 'Zz Manual']);
+        $manual->forceFill(['manufacturer_code' => 'ZZR-2'])->save();
+
+        $second = $this->supplierCsv("code,description,retail,wholesale\nZZR-1,Fanola Shampoo 250ml,300,200\nZZR-2,Renamed by supplier,300,200\n");
+        $this->artisan('catalog:import-supplier', ['source' => $second, '--apply' => true, '--refresh-imported' => true])->assertSuccessful();
+
+        $this->assertSame('Fanola Shampoo 250ml', Product::where('manufacturer_code', 'ZZR-1')->firstOrFail()->name);
+        $this->assertSame('Zz Manual', $manual->fresh()->name);
+        unlink($first);
+        unlink($second);
+    }
+
+    #[Test]
+    public function product_groups_are_guessed_from_the_name(): void
+    {
+        $names = [
+            'Fanola Color 6.0 farba' => 'Hair Color', 'Oksidant 20 vol' => 'Activator', 'Blansh Powder' => 'Bleach and De Color',
+            'Lak Strong Spray' => 'Styling', 'Shampoo Tester' => 'Shampoo', 'Parfem Tester' => 'Tester', 'Balsam Soft' => 'Conditioner',
+            'Ampul Lotion' => 'Lotion', 'Filler Pro' => 'Filler', 'Shine Fluid' => 'Fluid', 'Komplet Gift' => 'Sets', 'Unknown Thing' => \App\Services\CategoryService::REVIEW_CATEGORY,
+        ];
+        $lines = ['code,description,retail,wholesale'];
+        $i = 0;
+        foreach (array_keys($names) as $name) {
+            $lines[] = 'ZZG-' . (++$i) . ",{$name},100,80";
+        }
+        $csv = $this->supplierCsv(implode("\n", $lines) . "\n");
+
+        $this->artisan('catalog:import-supplier', ['source' => $csv, '--apply' => true])->assertSuccessful();
+
+        $i = 0;
+        foreach ($names as $name => $category) {
+            $this->assertSame($category, Product::where('manufacturer_code', 'ZZG-' . (++$i))->firstOrFail()->category->name, $name);
+        }
+        $this->assertSame('Supplier catalogue', Product::where('manufacturer_code', 'ZZG-12')->firstOrFail()->brand->name);
+        unlink($csv);
+    }
+
+    #[Test]
+    public function a_missing_or_malformed_supplier_file_is_refused(): void
+    {
+        $this->artisan('catalog:import-supplier', ['source' => '/nope.csv'])->expectsOutputToContain('CSV not found')->assertFailed();
+
+        $empty = $this->supplierCsv('');
+        try {
+            $this->artisan('catalog:import-supplier', ['source' => $empty])->run();
+            $this->fail('an empty CSV must stop the import');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('CSV is empty.', $e->getMessage());
+        }
+
+        $noPrice = $this->supplierCsv("code,description,retail\nA,B,1\n");
+        try {
+            $this->artisan('catalog:import-supplier', ['source' => $noPrice])->run();
+            $this->fail('a CSV without the wholesale column must stop the import');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('CSV must include wholesale.', $e->getMessage());
+        }
+        unlink($empty);
+        unlink($noPrice);
+    }
 }
