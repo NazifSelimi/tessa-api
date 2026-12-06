@@ -18,41 +18,13 @@ class ImageService
     private const GD_BACKGROUND_FLOOD_THRESHOLD = 32.0;
 
     /**
-     * Store an uploaded image and return the preferred display filename.
-     * Newer callers should use storeProductImageAssets() to preserve originals
-     * and create multiple catalog variants.
-     */
-    public function storeAsWebP(
-        UploadedFile $file,
-        string $folder = 'images',
-        int $maxWidth = 1200,
-        int $quality = 82,
-        bool $normalizeCatalogBackground = false
-    ): string {
-        $assets = $this->storeProductImageAssets(
-            $file,
-            $folder,
-            $maxWidth,
-            $quality,
-            $normalizeCatalogBackground
-        );
-
-        $preferred = collect($assets)->firstWhere('variant', 'detail')
-            ?? collect($assets)->firstWhere('variant', 'legacy')
-            ?? $assets[0]
-            ?? null;
-
-        return (string) ($preferred['name'] ?? '');
-    }
-
-    /**
      * A web-sized WebP copy of a file on the public disk (the file itself is left
      * untouched). Returns the copy's path on the public disk, or null without GD
      * or when the file is not an image.
      */
     public function webCopy(string $publicPath, string $folder = 'images/uploads/web', int $maxWidth = 1200, int $quality = 82): ?string
     {
-        if (!function_exists('imagecreatefromstring') || !function_exists('imagewebp')) {
+        if (!$this->hasGd()) {
             return null;
         }
         $disk = \Illuminate\Support\Facades\Storage::disk('public');
@@ -104,7 +76,7 @@ class ImageService
             'metadata' => $this->originalMetadata($file, $normalizeCatalogBackground),
         ]];
 
-        if (!function_exists('imagecreatefromstring')) {
+        if (!$this->hasGd()) {
             $detailRelativePath = 'catalog/detail/' . Str::uuid() . '.' . $this->originalExtension($file);
             $detailAbsolutePath = $directory . '/' . $detailRelativePath;
             $this->ensureDirectoryExists(dirname($detailAbsolutePath));
@@ -228,20 +200,10 @@ class ImageService
         return $assets;
     }
 
-    /**
-     * Delete an image from the public storage folder.
-     */
-    public function delete(?string $path, string $folder = 'images'): void
+    /** Whether PHP's GD image library is installed (a separate method so tests can switch it off). */
+    protected function hasGd(): bool
     {
-        if (!$path) {
-            return;
-        }
-
-        $fullPath = public_path('storage/' . $folder . '/' . ltrim($path, '/'));
-
-        if (file_exists($fullPath)) {
-            @unlink($fullPath);
-        }
+        return function_exists('imagecreatefromstring') && function_exists('imagewebp');
     }
 
     private function normalizeAltText(string $originalName): ?string
