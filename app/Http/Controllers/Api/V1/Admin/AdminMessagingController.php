@@ -102,8 +102,8 @@ class AdminMessagingController extends Controller
             return ApiResponse::error('That phone number does not look right.', 422);
         }
         // Meta's ready-made "hello_world" template works on every new account (English only).
-        $template = $data['template'] ?: 'hello_world';
-        $language = $data['language'] ?: ($template === 'hello_world' ? 'en_US' : 'mk');
+        $template = ($data['template'] ?? '') ?: 'hello_world';
+        $language = ($data['language'] ?? '') ?: ($template === 'hello_world' ? 'en_US' : 'mk');
 
         $result = $this->whatsapp->test($to, $template, $language);
         if (! $result['ok']) {
