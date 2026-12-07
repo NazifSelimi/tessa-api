@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\ReferralService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class AdminReferralController extends Controller
@@ -85,6 +86,14 @@ class AdminReferralController extends Controller
             'amount' => ['required', 'numeric', 'not_in:0', 'between:-1000000,1000000'],
             'note' => ['required', 'string', 'max:255'],
         ]);
+
+        // Taking credit away (a payout or correction) cannot go below what the stylist has.
+        $balance = $this->referrals->balance($user);
+        if ((float) $validated['amount'] < 0 && $balance + (float) $validated['amount'] < 0) {
+            throw ValidationException::withMessages([
+                'amount' => ["Only {$balance} MKD of credit is left to take away."],
+            ]);
+        }
 
         $row = $this->referrals->adjust($user, (float) $validated['amount'], $validated['note'], $request->user());
 

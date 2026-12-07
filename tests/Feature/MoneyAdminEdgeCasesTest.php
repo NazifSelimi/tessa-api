@@ -279,6 +279,11 @@ class MoneyAdminEdgeCasesTest extends TestCase
             ->assertCreated()->assertJsonPath('data.balance', 300);
         $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/store-credit", ['amount' => -100, 'note' => 'Fix'])
             ->assertCreated()->assertJsonPath('data.balance', 200);
+        // A payout larger than the balance is refused; taking exactly all of it is fine.
+        $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/store-credit", ['amount' => -500, 'note' => 'Typo'])
+            ->assertStatus(422)->assertJsonValidationErrors('amount');
+        $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/store-credit", ['amount' => -200, 'note' => 'Payout'])
+            ->assertCreated()->assertJsonPath('data.balance', 0);
 
         $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/store-credit", ['amount' => 0, 'note' => 'x'])->assertStatus(422);
         $this->as($admin)->postJson("/api/v1/admin/users/{$customer->id}/store-credit", ['amount' => 50])->assertStatus(422);
