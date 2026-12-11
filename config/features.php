@@ -44,6 +44,12 @@ return [
         'area' => 'shop',
         'default' => false,
     ],
+    'holiday_theme' => [
+        'label' => 'Holiday theme (1 Dec – 7 Jan)',
+        'description' => 'Festive greeting above the top bar (mk / sq / en), soft snow on the home picture and gift ribbons on offer cards. Shows only from 1 December to 7 January and turns itself off after that; switch it off here to end it early.',
+        'area' => 'shop',
+        'default' => true,
+    ],
     'profit_protection' => [
         'label' => 'Profit protection',
         'description' => 'Offers and coupons never take an order below estimated cost + minimum profit (set on Offers & Bundles). Needs real cost prices: with the 65% estimate, salon prices leave no room and every salon discount becomes 0.',

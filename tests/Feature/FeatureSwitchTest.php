@@ -51,6 +51,15 @@ class FeatureSwitchTest extends TestCase
     }
 
     #[Test]
+    public function the_holiday_theme_is_on_by_default_and_an_admin_can_end_it_early()
+    {
+        $this->getJson('/api/v1/features')->assertJsonPath('data.holiday_theme.enabled', true);
+
+        $this->asAdmin()->putJson('/api/v1/admin/features', ['features' => ['holiday_theme' => false]])->assertOk();
+        $this->getJson('/api/v1/features')->assertJsonPath('data.holiday_theme.enabled', false);
+    }
+
+    #[Test]
     public function an_admin_switches_a_feature_off_and_its_routes_stop()
     {
         $this->asAdmin()->putJson('/api/v1/admin/features', ['features' => ['hair_quiz' => false, 'bundles' => false]])
