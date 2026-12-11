@@ -119,6 +119,10 @@ class AuthController extends Controller
 
         $this->socialClient = ($stateData['client'] ?? 'web') === 'app' ? 'app' : 'web';
 
+        if (!empty($stateData['link_user_id'])) {
+            return $this->finishSocialLink($provider, $code, $stateData);
+        }
+
         try {
             $socialProfile = $this->fetchSocialUserProfile($provider, $code);
             [$user, $isNewUser] = $this->resolveSocialUser($provider, $socialProfile);
@@ -240,6 +244,68 @@ class AuthController extends Controller
         });
 
         return ApiResponse::ok(['deleted' => true]);
+    }
+
+    /**
+     * Starts linking Google / Facebook to the signed-in account. The browser cannot
+     * send our bearer token on the provider redirect, so the user id travels in the
+     * one-time state instead; the callback then links exactly this account, whatever
+     * email the provider account has (plain sign-in would make a new account).
+     */
+    public function linkSocialStart(Request $request, string $provider)
+    {
+        if (!$this->isSupportedSocialProvider($provider)) {
+            return ApiResponse::error('Unsupported social provider.', 422);
+        }
+
+        $state = Str::random(64);
+        Cache::put(
+            $this->socialStateCacheKey($provider, $state),
+            [
+                'intent' => 'link',
+                'link_user_id' => $request->user()->id,
+                'redirect' => $this->normalizeFrontendRedirect($request->input('redirect', '/')),
+                'client' => $request->input('client') === 'app' ? 'app' : 'web',
+            ],
+            now()->addMinutes(10)
+        );
+
+        return ApiResponse::ok(['url' => $this->buildSocialAuthorizationUrl($provider, $state)]);
+    }
+
+    private function finishSocialLink(string $provider, string $code, array $stateData): RedirectResponse
+    {
+        try {
+            $user = User::find($stateData['link_user_id']);
+            if (!$user) {
+                throw new \RuntimeException('Your account could not be found. Please sign in again.');
+            }
+
+            $profile = $this->fetchSocialUserProfile($provider, $code);
+            $providerId = trim((string) ($profile['id'] ?? ''));
+            if ($providerId === '') {
+                throw new \RuntimeException('The provider did not return a valid account identifier.');
+            }
+
+            $field = $provider . '_id';
+            $other = User::withTrashed()->where($field, $providerId)->whereKeyNot($user->getKey())->exists();
+            if ($other) {
+                throw new \RuntimeException('This ' . ucfirst($provider) . ' account is already used by another Tessa account.');
+            }
+
+            $user->forceFill([$field => $providerId])->save();
+
+            return $this->redirectSocialSuccess($provider, AccessTokens::issue($user, $provider . '-oauth'), $user, [
+                'intent' => 'link',
+                'redirect' => $this->normalizeFrontendRedirect($stateData['redirect'] ?? '/'),
+                'account_type' => $user->isStylist() ? 'stylist' : 'customer',
+                'mode' => 'login',
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Social link failed', ['provider' => $provider, 'message' => $e->getMessage()]);
+
+            return $this->redirectSocialError($provider, $e->getMessage());
+        }
     }
 
     /**

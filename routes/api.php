@@ -109,6 +109,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/auth/logout-others', [AuthController::class, 'logoutOthers'])->middleware('throttle:5,1');
         // The customer deletes their own account (needed for the App Store / Google Play).
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount'])->middleware('throttle:5,1');
+        // Link Google / Facebook to the signed-in account (e.g. right after salon activation): returns the provider URL.
+        Route::post('/auth/social/{provider}/link', [AuthController::class, 'linkSocialStart'])
+            ->whereIn('provider', ['google', 'facebook'])
+            ->middleware('throttle:10,1');
         // Unlink Google / Facebook / Apple from the account (App Store rule 5.1.1(v)).
         Route::delete('/auth/social/{provider}', [AuthController::class, 'unlinkSocial'])
             ->whereIn('provider', ['google', 'facebook', 'apple'])
