@@ -11,6 +11,9 @@ use Illuminate\Http\Request;
 
 class StylistInvitationController extends Controller
 {
+    /** Filter value for invitations that have no city at all. */
+    public const NO_CITY = '(none)';
+
     public function __construct(private readonly StylistInvitationService $invitations) {}
 
     public function index(Request $request)
@@ -19,7 +22,12 @@ class StylistInvitationController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'search' => ['nullable', 'string', 'max:255'],
+            // A city as the list shows it (salon city, else own city); NO_CITY for invitations without one.
+            'city' => ['nullable', 'string', 'max:100'],
         ]);
+
+        // The city shown for an invitation: the salon's city, else the person's own city.
+        $cityExpr = "COALESCE(NULLIF(TRIM(business_city), ''), NULLIF(TRIM(city), ''))";
 
         $invitations = \App\Models\StylistInvitation::query()
             ->select([
@@ -34,8 +42,23 @@ class StylistInvitationController extends Controller
                         ->orWhere('business_name', 'like', "%{$search}%");
                 });
             })
+            ->when($data['city'] ?? null, function ($query, string $city) use ($cityExpr) {
+                $city === self::NO_CITY
+                    ? $query->whereRaw("{$cityExpr} IS NULL")
+                    : $query->whereRaw("{$cityExpr} = ?", [$city]);
+            })
             ->latest('id')
             ->paginate($data['per_page'] ?? 25);
+
+        // Every city with its number of invitations, for the city filter (largest first).
+        $cities = \App\Models\StylistInvitation::query()
+            ->selectRaw("COALESCE({$cityExpr}, ?) AS name, COUNT(*) AS count", [self::NO_CITY])
+            ->groupBy('name')
+            ->orderByDesc('count')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($row) => ['name' => $row->name, 'count' => (int) $row->count])
+            ->values();
 
         return ApiResponse::ok(
             $invitations->getCollection()->map(fn ($invitation) => [
@@ -57,6 +80,7 @@ class StylistInvitationController extends Controller
                 'per_page' => $invitations->perPage(),
                 'total' => $invitations->total(),
                 'last_page' => $invitations->lastPage(),
+                'cities' => $cities,
             ],
         );
     }
