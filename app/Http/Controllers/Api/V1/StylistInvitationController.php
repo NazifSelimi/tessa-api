@@ -24,6 +24,7 @@ class StylistInvitationController extends Controller
             'search' => ['nullable', 'string', 'max:255'],
             // A city as the list shows it (salon city, else own city); NO_CITY for invitations without one.
             'city' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', 'in:activated,pending,expired,revoked'],
         ]);
 
         // The city shown for an invitation: the salon's city, else the person's own city.
@@ -32,7 +33,7 @@ class StylistInvitationController extends Controller
         $invitations = \App\Models\StylistInvitation::query()
             ->select([
                 'id', 'source_reference', 'display_name', 'email', 'phone', 'city',
-                'business_name', 'business_city', 'expires_at', 'activated_at', 'revoked_at',
+                'business_name', 'business_city', 'expires_at', 'activated_at', 'revoked_at', 'activated_user_id',
             ])
             ->when($data['search'] ?? null, function ($query, string $search) {
                 $query->where(function ($query) use ($search) {
@@ -47,8 +48,20 @@ class StylistInvitationController extends Controller
                     ? $query->whereRaw("{$cityExpr} IS NULL")
                     : $query->whereRaw("{$cityExpr} = ?", [$city]);
             })
+            ->when($data['status'] ?? null, function ($query, string $status) {
+                match ($status) {
+                    'activated' => $query->whereNotNull('activated_at'),
+                    'revoked' => $query->whereNull('activated_at')->whereNotNull('revoked_at'),
+                    'expired' => $query->whereNull('activated_at')->whereNull('revoked_at')->where('expires_at', '<=', now()),
+                    'pending' => $query->whereNull('activated_at')->whereNull('revoked_at')->where('expires_at', '>', now()),
+                };
+            })
+            // Activated list: newest sign-up first.
+            ->when(($data['status'] ?? null) === 'activated', fn ($query) => $query->orderByDesc('activated_at'))
             ->latest('id')
             ->paginate($data['per_page'] ?? 25);
+
+        $activity = $this->activityFor($invitations->getCollection()->pluck('activated_user_id')->filter()->all());
 
         // Every city with its number of invitations, for the city filter (largest first).
         $cities = \App\Models\StylistInvitation::query()
@@ -73,6 +86,8 @@ class StylistInvitationController extends Controller
                 'status' => $invitation->activated_at ? 'activated' : ($invitation->revoked_at ? 'revoked' : ($invitation->expires_at->isPast() ? 'expired' : 'pending')),
                 'expires_at' => $invitation->expires_at->toISOString(),
                 'activated_at' => $invitation->activated_at?->toISOString(),
+                // What the salon did after activating (null until activated).
+                'activity' => $invitation->activated_user_id ? ($activity[$invitation->activated_user_id] ?? null) : null,
             ])->values(),
             200,
             [
@@ -81,8 +96,69 @@ class StylistInvitationController extends Controller
                 'total' => $invitations->total(),
                 'last_page' => $invitations->lastPage(),
                 'cities' => $cities,
+                'status_counts' => $this->statusCounts(),
             ],
         );
+    }
+
+    /**
+     * Per activated user: Google linked, orders (not cancelled/failed) with total and last date,
+     * items in the cart, and the last time they used the site while signed in.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array<string, mixed>>
+     */
+    private function activityFor(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        $users = \App\Models\User::withTrashed()->whereIn('id', $userIds)->get(['id', 'google_id', 'deleted_at'])->keyBy('id');
+        $orders = \Illuminate\Support\Facades\DB::table('orders')
+            ->whereIn('user_id', $userIds)->whereNull('deleted_at')->whereNotIn('status', ['cancelled', 'failed'])
+            ->groupBy('user_id')
+            ->selectRaw('user_id, COUNT(*) AS orders, SUM(total) AS total, MAX(created_at) AS last_order')
+            ->get()->keyBy('user_id');
+        $carts = \Illuminate\Support\Facades\DB::table('carts')
+            ->whereIn('user_id', $userIds)->groupBy('user_id')
+            ->selectRaw('user_id, SUM(quantity) AS items')->pluck('items', 'user_id');
+        $seen = \Illuminate\Support\Facades\DB::table('personal_access_tokens')
+            ->whereIn('tokenable_id', $userIds)->where('tokenable_type', \App\Models\User::class)
+            ->groupBy('tokenable_id')
+            ->selectRaw('tokenable_id, MAX(COALESCE(last_used_at, created_at)) AS last_seen')->pluck('last_seen', 'tokenable_id');
+
+        $toIso = fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->toISOString() : null;
+
+        return collect($userIds)->mapWithKeys(fn ($id) => [$id => [
+            'user_id' => (int) $id,
+            'google' => (bool) $users->get($id)?->google_id,
+            'account_deleted' => (bool) $users->get($id)?->deleted_at,
+            'orders' => (int) ($orders->get($id)->orders ?? 0),
+            'orders_total' => round((float) ($orders->get($id)->total ?? 0), 2),
+            'last_order_at' => $toIso($orders->get($id)->last_order ?? null),
+            'cart_items' => (int) ($carts[$id] ?? 0),
+            'last_seen_at' => $toIso($seen[$id] ?? null),
+        ]])->all();
+    }
+
+    /** @return array{activated: int, pending: int, expired: int, revoked: int} */
+    private function statusCounts(): array
+    {
+        $row = \App\Models\StylistInvitation::query()->selectRaw(
+            'SUM(activated_at IS NOT NULL) AS activated,
+             SUM(activated_at IS NULL AND revoked_at IS NOT NULL) AS revoked,
+             SUM(activated_at IS NULL AND revoked_at IS NULL AND expires_at <= ?) AS expired,
+             SUM(activated_at IS NULL AND revoked_at IS NULL AND expires_at > ?) AS pending',
+            [now(), now()],
+        )->first();
+
+        return [
+            'activated' => (int) $row->activated,
+            'pending' => (int) $row->pending,
+            'expired' => (int) $row->expired,
+            'revoked' => (int) $row->revoked,
+        ];
     }
 
     public function show(string $token)
