@@ -37,7 +37,6 @@ use App\Http\Controllers\Api\V1\HairProfileOptionController;
 use App\Http\Controllers\Api\V1\Admin\AdminBundleController;
 use App\Http\Controllers\Api\V1\Admin\AdminPricingController;
 use App\Http\Controllers\Api\V1\CartQuoteController;
-use App\Http\Controllers\Api\V1\Admin\CatalogImageCandidateController;
 use App\Http\Controllers\Api\V1\Admin\HairQuizController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 
@@ -92,11 +91,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('email/resubscribe/{user}', [\App\Http\Controllers\Api\V1\EmailSubscriptionController::class, 'resubscribe'])->name('email.resubscribe');
     });
     Route::get('content-blocks', [ContentBlockController::class, 'index']);
-    // Candidate files are review-only assets. <img> cannot send the admin bearer
-    // token, so the protected candidate list hands out short-lived signed URLs.
-    Route::get('admin/catalog-image-candidates/{productId}/preview', [CatalogImageCandidateController::class, 'preview'])
-        ->middleware('signed')
-        ->name('admin.catalog-image-candidates.preview');
     Route::post('/checkout', [CheckoutController::class, 'checkout'])->middleware('throttle:10,1'); // order spam guard
     Route::post('/cart/quote', CartQuoteController::class);
     // Delivery cost and free-shipping amount, set in Admin (owner rule Q6).
@@ -176,15 +170,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/catalogue-review/{itemKey}/confirm-match', [CatalogueReviewController::class, 'confirmMatch'])->middleware('feature:supplier_list');
             Route::post('/catalogue-review/{itemKey}/create-product', [CatalogueReviewController::class, 'createMissing'])->middleware('feature:supplier_list');
             Route::post('/catalogue-review/{itemKey}/dismiss', [CatalogueReviewController::class, 'dismiss'])->middleware('feature:supplier_list');
-            Route::get('/catalog-image-candidates', [CatalogImageCandidateController::class, 'index'])->middleware('feature:image_review');
-            Route::get('/catalog-image-health', [CatalogImageCandidateController::class, 'health'])->middleware('feature:image_review');
             Route::get('/products/{product}/images', [\App\Http\Controllers\Api\V1\Admin\ProductImageController::class, 'index'])->middleware('feature:image_review');
             Route::post('/products/{product}/images', [\App\Http\Controllers\Api\V1\Admin\ProductImageController::class, 'store'])->middleware('feature:image_review');
             Route::post('/products/image-preview', [\App\Http\Controllers\Api\V1\Admin\ProductImageUrlController::class, 'preview'])->middleware(['feature:image_review', 'throttle:60,1']);
             Route::post('/products/{product}/images/from-url', \App\Http\Controllers\Api\V1\Admin\ProductImageUrlController::class)->middleware(['feature:image_review', 'throttle:30,1']);
             Route::patch('/products/{product}/images/{image}', [\App\Http\Controllers\Api\V1\Admin\ProductImageController::class, 'update'])->middleware('feature:image_review');
             Route::delete('/products/{product}/images/{image}', [\App\Http\Controllers\Api\V1\Admin\ProductImageController::class, 'destroy'])->middleware('feature:image_review');
-            Route::post('/catalog-image-candidates/{productId}/approve', [CatalogImageCandidateController::class, 'approve'])->middleware('feature:image_review');
             Route::get('/hair-quiz/products', [HairQuizController::class, 'index'])->middleware('feature:hair_quiz');
             Route::put('/hair-quiz/products/{product}', [HairQuizController::class, 'update'])->middleware('feature:hair_quiz');
             Route::post('/hair-quiz/preview', [HairQuizController::class, 'preview'])->middleware('feature:hair_quiz');

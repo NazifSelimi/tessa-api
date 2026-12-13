@@ -99,8 +99,8 @@ return [
         'default' => true,
     ],
     'image_review' => [
-        'label' => 'Image review',
-        'description' => 'Review and manage product photo galleries.',
+        'label' => 'Product fixes',
+        'description' => 'Fix products: add photos and fill in missing details.',
         'area' => 'admin',
         'default' => true,
     ],
