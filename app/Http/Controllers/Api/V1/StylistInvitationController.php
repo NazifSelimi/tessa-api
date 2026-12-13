@@ -102,7 +102,7 @@ class StylistInvitationController extends Controller
     }
 
     /**
-     * Per activated user: Google linked, orders (not cancelled/failed) with total and last date,
+     * Per activated user: Google linked, orders (not cancelled) with total and last date,
      * items in the cart, and the last time they used the site while signed in.
      *
      * @param  list<int>  $userIds
@@ -116,7 +116,7 @@ class StylistInvitationController extends Controller
 
         $users = \App\Models\User::withTrashed()->whereIn('id', $userIds)->get(['id', 'google_id', 'deleted_at'])->keyBy('id');
         $orders = \Illuminate\Support\Facades\DB::table('orders')
-            ->whereIn('user_id', $userIds)->whereNull('deleted_at')->whereNotIn('status', ['cancelled', 'failed'])
+            ->whereIn('user_id', $userIds)->whereNull('deleted_at')->where('status', '!=', \App\Models\Order::STATUS_CANCELLED)
             ->groupBy('user_id')
             ->selectRaw('user_id, COUNT(*) AS orders, SUM(total) AS total, MAX(created_at) AS last_order')
             ->get()->keyBy('user_id');

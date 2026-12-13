@@ -33,8 +33,8 @@ class StylistInvitationActivityTest extends TestCase
             'activated_at' => now(), 'activated_user_id' => $this->salonUser->id,
         ]);
 
-        Order::factory()->create(['user_id' => $this->salonUser->id, 'total' => 1500, 'status' => 'pending']);
-        Order::factory()->create(['user_id' => $this->salonUser->id, 'total' => 900, 'status' => 'cancelled']);
+        Order::factory()->create(['user_id' => $this->salonUser->id, 'total' => 1500, 'status' => Order::STATUS_PENDING]);
+        Order::factory()->create(['user_id' => $this->salonUser->id, 'total' => 900, 'status' => Order::STATUS_CANCELLED]);
         $this->salonUser->createToken('app');
 
         Sanctum::actingAs(User::factory()->create(['role' => User::ROLE_ADMIN]));
