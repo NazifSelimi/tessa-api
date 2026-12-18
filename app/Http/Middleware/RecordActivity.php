@@ -96,7 +96,10 @@ class RecordActivity
     private function currentUser(Request $request): ?User
     {
         try {
-            $user = $request->user('sanctum') ?? ApiUserResolver::fromRequest($request);
+            // Read the token directly: asking the sanctum guard would cache its user
+            // for later requests in the same process (queue workers, tests).
+            $guard = auth()->guard('sanctum');
+            $user = $guard->hasUser() ? $guard->user() : ApiUserResolver::fromRequest($request);
         } catch (Throwable) {
             return null;
         }
