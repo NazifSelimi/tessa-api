@@ -131,6 +131,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::prefix('admin')->middleware('role:admin')->group(function () {
             // Dashboard
             Route::get('/dashboard', [DashboardController::class, 'index']);
+            // What shoppers, salons and admins did (activity log)
+            Route::get('/activity', [\App\Http\Controllers\Api\V1\Admin\AdminActivityController::class, 'index']);
             
             // User Management
             Route::get('/users', [AdminUserController::class, 'index']);

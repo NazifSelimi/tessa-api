@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: [
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\CheckBearerToken::class,
+            \App\Http\Middleware\RecordActivity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

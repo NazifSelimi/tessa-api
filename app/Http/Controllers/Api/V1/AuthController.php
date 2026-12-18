@@ -739,6 +739,14 @@ class AuthController extends Controller
 
     private function redirectSocialSuccess(string $provider, string $token, User $user, array $meta): RedirectResponse
     {
+        // The OAuth callback is a redirect, so the activity middleware cannot see who signed in.
+        \App\Support\Activity\ActivityRecorder::record(
+            request(),
+            ($meta['intent'] ?? null) === 'link' ? 'social_linked' : (($meta['mode'] ?? null) === 'register' ? 'register' : 'login'),
+            $user,
+            meta: ['provider' => $provider],
+        );
+
         $userPayload = json_encode((new UserResource($user))->resolve());
         $userEncoded = rtrim(strtr(base64_encode($userPayload ?: '{}'), '+/', '-_'), '=');
 

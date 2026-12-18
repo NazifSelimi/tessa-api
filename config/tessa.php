@@ -52,4 +52,7 @@ return [
     // Google/Facebook sign-in started in the mobile app returns here (the app's own link scheme).
     'app_social_auth_callback_url' => 'mk.tessa.app://auth/social/callback',
 
+    // Admin -> Activity keeps this many days of user activity (pruned daily).
+    'activity_log_days' => (int) env('ACTIVITY_LOG_DAYS', 180),
+
 ];
