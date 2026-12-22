@@ -10,7 +10,7 @@ return [
     // The mobile app (iOS: capacitor://localhost, Android: https://localhost) is always allowed.
     'allowed_origins_patterns' => ['#^capacitor://localhost$#', '#^https://localhost$#'],
 
-    'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'X-Visitor-Id'],
 
     'exposed_headers' => [],
 
