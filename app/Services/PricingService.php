@@ -492,7 +492,7 @@ class PricingService
             'gifts' => array_count_values(array_map('strval', $giftIds)),
             'progress' => [
                 'bundleId' => (string) $deal->id,
-                'name' => $deal->name,
+                'name' => $deal->displayName(),
                 'familyName' => $deal->family?->name,
                 'count' => $count,
                 'reached' => $reached,
@@ -554,10 +554,10 @@ class PricingService
         };
         $replacedBy = function (string $id, Bundle $bundle, array $productIds) use (&$result, &$takenBy, $bundles, $fail) {
             $by = collect($productIds)->flatMap(fn ($productId) => $takenBy[$productId] ?? [])->unique()->first();
-            $byName = $by !== null ? $bundles[$by]?->name : null;
-            $result['replaced'][] = ['bundleId' => $id, 'name' => $bundle->name, 'byBundleId' => $by, 'byName' => $byName];
-            $fail($id, "Offer {$bundle->name} was replaced by offer {$byName} (they share products).", [
-                'name' => $bundle->name, 'replacedBy' => $by,
+            $byName = $by !== null ? $bundles[$by]?->displayName() : null;
+            $result['replaced'][] = ['bundleId' => $id, 'name' => $bundle->displayName(), 'byBundleId' => $by, 'byName' => $byName];
+            $fail($id, "Offer {$bundle->displayName()} was replaced by offer {$byName} (they share products).", [
+                'name' => $bundle->displayName(), 'replacedBy' => $by,
             ]);
         };
 
@@ -572,7 +572,7 @@ class PricingService
                 continue;
             }
             if (! $bundle->isAvailableFor($user)) {
-                $fail($id, "{$bundle->name} is not available for this account.", ['name' => $bundle->name]);
+                $fail($id, "{$bundle->displayName()} is not available for this account.", ['name' => $bundle->displayName()]);
                 continue;
             }
 
@@ -604,7 +604,7 @@ class PricingService
                     $result['progress'][$id] = ($deal ?? $full)['progress'];
                 }
                 if (! $strict) {
-                    $result['skipped'][] = ['bundleId' => $id, 'name' => $bundle->name, 'reason' => "Add more to reach a step of {$bundle->name}.", 'missing' => []];
+                    $result['skipped'][] = ['bundleId' => $id, 'name' => $bundle->displayName(), 'reason' => "Add more to reach a step of {$bundle->displayName()}.", 'missing' => []];
                 }
                 continue;
             }
@@ -619,7 +619,7 @@ class PricingService
                 ])->values()->all();
             if ($missing) {
                 $names = collect($missing)->map(fn ($m) => ($m['qty'] > 1 ? "{$m['qty']}× " : '') . $m['name'])->implode(', ');
-                $fail($id, "Add {$names} to use {$bundle->name}.", ['name' => $bundle->name, 'missing' => $missing]);
+                $fail($id, "Add {$names} to use {$bundle->displayName()}.", ['name' => $bundle->displayName(), 'missing' => $missing]);
                 continue;
             }
             $short = $need->filter(fn ($qty, $productId) => ($available[$productId] ?? 0) < $qty)->keys()->all();
@@ -637,7 +637,7 @@ class PricingService
             if (isset($applied[$id])) {
                 $result['discount'] += $applied[$id];
                 $result['applied'][] = $id;
-                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->name, 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)]
+                $result['used'][] = ['bundleId' => $id, 'name' => $bundles[$id]->displayName(), 'saving' => $applied[$id], 'regular' => round($regular[$id], 2)]
                     // Free gift units this offer gives (each 0 on its own line).
                     + (! empty($giftsOf[$id]) ? ['gifts' => $giftsOf[$id]] : []);
             }
@@ -692,7 +692,7 @@ class PricingService
             if (in_array((string) $candidate->id, $with['appliedBundleIds'], true) && $saving >= 1) {
                 $found[] = [
                     'bundleId' => (string) $candidate->id,
-                    'name' => $candidate->name,
+                    'name' => $candidate->displayName(),
                     'saving' => $saving,
                     // Picked offers this one would take the place of.
                     'replaces' => array_column($with['replacedBundles'], 'name'),
