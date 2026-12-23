@@ -151,6 +151,34 @@ class RecommendationService
     }
 
     /**
+     * May this person get the product at all? Tagged for hair types in a group:
+     * one of them must be chosen. Gated needs (toners, colour masks): only for
+     * people who asked for one. Needs hairTypes and hairConcerns loaded.
+     *
+     * @param  list<int>  $hairTypeIds
+     * @param  list<int>  $needIds
+     * @return \Closure(Product): bool
+     */
+    protected function suitabilityCheck(array $hairTypeIds, array $needIds): \Closure
+    {
+        $typeGroups = HairType::query()->pluck('group', 'id');
+        $chosenTypesByGroup = collect($hairTypeIds)->groupBy(fn ($id) => $typeGroups[$id] ?? 'pattern');
+        $gatedNeeds = HairConcern::query()->where('gated', true)->pluck('id')->all();
+
+        return function (Product $product) use ($typeGroups, $chosenTypesByGroup, $gatedNeeds, $needIds): bool {
+            foreach ($product->hairTypes->pluck('id')->groupBy(fn ($id) => $typeGroups[$id] ?? 'pattern') as $group => $ids) {
+                $chosen = $chosenTypesByGroup->get($group);
+                if ($chosen !== null && $ids->intersect($chosen)->isEmpty()) {
+                    return false;
+                }
+            }
+            $gated = $product->hairConcerns->pluck('id')->intersect($gatedNeeds);
+
+            return $gated->isEmpty() || $gated->intersect($needIds)->isNotEmpty();
+        };
+    }
+
+    /**
      * @param  list<int>  $hairTypeIds
      * @param  list<int>  $needIds
      */
@@ -175,33 +203,22 @@ class RecommendationService
             }
         }
 
-        $typeGroups = HairType::query()->pluck('group', 'id');
-        $chosenTypesByGroup = collect($hairTypeIds)->groupBy(fn ($id) => $typeGroups[$id] ?? 'pattern');
+        $suits = $this->suitabilityCheck($hairTypeIds, $needIds);
         $gatedNeeds = HairConcern::query()->where('gated', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $refreshNeed = (int) HairConcern::query()->where('slug', 'color_refresh')->value('id');
 
-        $scored = $query->get()->map(function (Product $product) use ($hairTypeIds, $needIds, $chosenTypesByGroup, $typeGroups, $gatedNeeds) {
+        $scored = $query->get()->map(function (Product $product) use ($hairTypeIds, $needIds, $suits, $gatedNeeds) {
             $step = self::stepOf($product);
             if ($step === null) {
                 return null;
             }
 
-            // Hair type fit, per group.
-            $productTypesByGroup = $product->hairTypes->pluck('id')->groupBy(fn ($id) => $typeGroups[$id] ?? 'pattern');
-            foreach ($productTypesByGroup as $group => $ids) {
-                $chosen = $chosenTypesByGroup->get($group);
-                if ($chosen !== null && $ids->intersect($chosen)->isEmpty()) {
-                    return null;
-                }
+            if (! $suits($product)) {
+                return null;
             }
             $typeMatches = $product->hairTypes->pluck('id')->intersect($hairTypeIds)->count();
 
-            // Needs; gated needs only for people who asked for them.
             $productNeeds = $product->hairConcerns->pluck('id')->map(fn ($id) => (int) $id);
-            $productGated = $productNeeds->intersect($gatedNeeds);
-            if ($productGated->isNotEmpty() && $productGated->intersect($needIds)->isEmpty()) {
-                return null;
-            }
             $matched = $productNeeds->intersect($needIds)->values();
 
             $score = $matched->sum(fn ($id) => in_array($id, $gatedNeeds, true) ? self::GATED_NEED_POINTS : self::NEED_POINTS)
@@ -320,7 +337,8 @@ class RecommendationService
     /**
      * Offers running now for this audience that contain a product made for
      * these hair types or needs. Same rules as the offers page, and every
-     * product in the offer must be buyable, or the discount would not apply.
+     * product in the offer must be buyable, or the discount would not apply,
+     * and must suit this person like any other result (no toners unasked).
      * "Pick any" deals are left out: the shopper chooses their products there.
      *
      * @param  list<int>  $hairTypeIds
@@ -331,6 +349,8 @@ class RecommendationService
         if (($hairTypeIds === [] && $needIds === []) || ! app(FeatureService::class)->enabled('bundles')) {
             return collect();
         }
+
+        $suits = $this->suitabilityCheck($hairTypeIds, $needIds);
 
         return Bundle::query()
             ->running()
@@ -352,12 +372,14 @@ class RecommendationService
                 'products.images',
                 'products.brand',
                 'products.category',
+                'products.hairTypes',
+                'products.hairConcerns',
             ])
             ->orderByDesc('is_featured')
             ->latest()
             ->get()
             ->filter(fn (Bundle $bundle) => $bundle->products->count() === $bundle->products_count
-                && $bundle->products->every(fn (Product $p) => $p->quantity >= $p->pivot->quantity))
+                && $bundle->products->every(fn (Product $p) => $p->quantity >= $p->pivot->quantity && $suits($p)))
             ->values();
     }
 
