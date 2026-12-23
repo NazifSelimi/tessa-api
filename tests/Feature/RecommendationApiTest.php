@@ -174,6 +174,32 @@ class RecommendationApiTest extends TestCase
     }
 
     #[Test]
+    public function it_leaves_out_offers_with_a_toner_nobody_asked_for_or_for_other_hair()
+    {
+        $d = $this->seedHairData();
+        $straight = HairType::factory()->create(['name' => 'Straight']);
+        HairType::query()->whereKey([$straight->id, $d['hairType']->id])->update(['group' => 'pattern']);
+        $toner = HairConcern::factory()->create(['name' => 'Yellow tones']);
+        HairConcern::query()->whereKey($toner->id)->update(['gated' => true]);
+        $make = function (string $offer, array $types, array $needs) use ($d) {
+            $p = Product::factory()->create(['brand_id' => $d['brand']->id, 'quantity' => 10, 'category_id' => $d['shampoo']->id, 'price' => 20]);
+            $p->hairTypes()->attach($types);
+            $p->hairConcerns()->attach($needs);
+            Bundle::factory()->create(['name' => $offer, 'is_active' => true, 'audience' => 'all', 'promotion_type' => 'percentage', 'discount_percentage' => 10])
+                ->products()->attach($p->id, ['quantity' => 1]);
+        };
+        $make('Care', [], [$d['concern1']->id]);
+        $make('Toner', [], [$d['concern1']->id, $toner->id]);
+        $make('Straight only', [$straight->id], [$d['concern1']->id]);
+        $names = fn (array $concerns) => collect($this->postJson('/api/v1/recommendations', [
+            'hair_type_ids' => [$d['hairType']->id], 'concerns' => $concerns,
+        ])->assertOk()->json('data.bundles'))->pluck('name')->sort()->values()->all();
+
+        $this->assertSame(['Care'], $names([$d['concern1']->id]));
+        $this->assertSame(['Care', 'Toner'], $names([$d['concern1']->id, $toner->id]));
+    }
+
+    #[Test]
     public function it_shows_offers_in_the_shoppers_language()
     {
         $this->withHeader('Accept-Language', 'sq');
