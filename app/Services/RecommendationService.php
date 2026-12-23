@@ -318,19 +318,25 @@ class RecommendationService
      * ------------------------------------------------- */
 
     /**
-     * Static bundles that contain a product made for these hair types or needs.
+     * Offers running now for this audience that contain a product made for
+     * these hair types or needs. Same rules as the offers page, and every
+     * product in the offer must be buyable, or the discount would not apply.
+     * "Pick any" deals are left out: the shopper chooses their products there.
      *
      * @param  list<int>  $hairTypeIds
      * @param  list<int>  $needIds
      */
     protected function matchingBundles(array $hairTypeIds, array $needIds, string $audience): Collection
     {
-        if ($hairTypeIds === [] && $needIds === []) {
+        if (($hairTypeIds === [] && $needIds === []) || ! app(FeatureService::class)->enabled('bundles')) {
             return collect();
         }
 
         return Bundle::query()
-            ->where('is_dynamic', false)
+            ->running()
+            ->where('promotion_type', '!=', Bundle::MIX_MATCH)
+            ->whereIn('audience', ['all', $audience === 'stylists' ? 'stylist' : 'customer'])
+            ->withCount('products')
             ->whereHas('products', function ($q) use ($hairTypeIds, $needIds, $audience) {
                 $this->restrictToAudience($q, $audience);
 
@@ -347,7 +353,12 @@ class RecommendationService
                 'products.brand',
                 'products.category',
             ])
-            ->get();
+            ->orderByDesc('is_featured')
+            ->latest()
+            ->get()
+            ->filter(fn (Bundle $bundle) => $bundle->products->count() === $bundle->products_count
+                && $bundle->products->every(fn (Product $p) => $p->quantity >= $p->pivot->quantity))
+            ->values();
     }
 
     /* -------------------------------------------------

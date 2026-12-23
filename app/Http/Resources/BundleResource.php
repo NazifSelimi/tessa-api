@@ -19,7 +19,7 @@ class BundleResource extends JsonResource
         return [
             'id'                 => (string) $this->id,
             // Name and description in the shopper's language (empty -> English -> any written one).
-            'name'               => \App\Support\TranslatedText::pick($this->translations, 'name', $this->name),
+            'name'               => $this->displayName(),
             'description'        => \App\Support\TranslatedText::pick($this->translations, 'description', $this->description),
             'translations'       => $this->translations ?: null,
             // Picture made in Post Studio (Bundles tab); null until one is saved.

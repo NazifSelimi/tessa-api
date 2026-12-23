@@ -24,10 +24,7 @@ class BundleController extends Controller
 
         $bundles = Bundle::query()
             ->with(['products.images', 'family'])
-            ->where('is_dynamic', false)
-            ->where('is_active', true)
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
+            ->running()
             ->whereIn('audience', Bundle::audiencesFor($viewer))
             ->when(! $offersOn, fn ($query) => $query->where('promotion_type', Bundle::MIX_MATCH))
             ->when(! $dealsOn, fn ($query) => $query->where('promotion_type', '!=', Bundle::MIX_MATCH))

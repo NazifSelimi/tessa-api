@@ -9,7 +9,9 @@ use App\Models\Category;
 use App\Models\HairConcern;
 use App\Models\HairType;
 use App\Models\Product;
+use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class RecommendationApiTest extends TestCase
@@ -127,6 +129,58 @@ class RecommendationApiTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonCount(1, 'data.bundles')
             ->assertJsonPath('data.bundles.0.name', 'Curly Care Bundle');
+    }
+
+    /** Offers for one curly shampoo; returns the names the quiz shows. */
+    private function quizOffers(array $offers, ?User $viewer = null, array $product = []): array
+    {
+        $d = $this->seedHairData();
+        $p = Product::factory()->create($product + [
+            'brand_id' => $d['brand']->id, 'quantity' => 10, 'category_id' => $d['shampoo']->id, 'price' => 20,
+        ]);
+        $p->hairTypes()->attach($d['hairType']);
+        foreach ($offers as $name => $attributes) {
+            Bundle::factory()->create($attributes + [
+                'name' => $name, 'is_active' => true, 'audience' => 'all', 'promotion_type' => 'percentage', 'discount_percentage' => 10,
+            ])->products()->attach($p->id, ['quantity' => 2]);
+        }
+        if ($viewer) {
+            Sanctum::actingAs($viewer);
+        }
+
+        return collect($this->postJson('/api/v1/recommendations', [
+            'hair_type_ids' => [$d['hairType']->id], 'concerns' => [$d['concern1']->id],
+        ])->assertOk()->json('data.bundles'))->pluck('name')->sort()->values()->all();
+    }
+
+    #[Test]
+    public function it_only_shows_offers_a_shopper_can_use_now()
+    {
+        $this->assertSame(['Customers', 'Running'], $this->quizOffers([
+            'Running' => ['ends_at' => now()->addDay()],
+            'Customers' => ['audience' => 'customer'],
+            'Salons' => ['audience' => 'stylist'],
+            'Off' => ['is_active' => false],
+            'Expired' => ['ends_at' => now()->subDay()],
+            'Not started' => ['starts_at' => now()->addDay()],
+            'Pick any' => ['promotion_type' => Bundle::MIX_MATCH],
+        ]));
+    }
+
+    #[Test]
+    public function it_leaves_out_offers_with_too_little_stock()
+    {
+        $this->assertSame([], $this->quizOffers(['Running' => []], null, ['quantity' => 1]));
+    }
+
+    #[Test]
+    public function it_shows_offers_in_the_shoppers_language()
+    {
+        $this->withHeader('Accept-Language', 'sq');
+
+        $this->assertSame(['Seti'], $this->quizOffers(['Set' => [
+            'translations' => ['mk' => ['name' => 'Сет'], 'shq' => ['name' => 'Seti'], 'en' => ['name' => 'Set']],
+        ]]));
     }
 
     /* ------------------------------------------------- */

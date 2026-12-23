@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\TranslatedText;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,6 +96,22 @@ class Bundle extends Model
             'gift_qty' => max(1, (int) ($tier['gift_qty'] ?? 1)),
             'gift_ids' => array_values(array_map('strval', $tier['gift_ids'] ?? [])),
         ], $tiers);
+    }
+
+    /** Name in the shopper's language. */
+    public function displayName(): string
+    {
+        return (string) TranslatedText::pick($this->translations, 'name', $this->name);
+    }
+
+    /** Offers running now: switched on and inside their dates. */
+    public function scopeRunning(Builder $query): Builder
+    {
+        return $query
+            ->where('is_dynamic', false)
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()));
     }
 
     /** Running now: switched on and inside its dates. */
