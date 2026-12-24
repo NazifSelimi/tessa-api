@@ -17,7 +17,7 @@ final class SearchWords
     private const MAX_ENDING = 4;
 
     /** Only skipped when the search has other words. */
-    private const FILLER_WORDS = ['za', 'od', 'so', 'na', 'per', 'me', 'nga', 'te', 'dhe', 'the', 'for', 'and', 'with', 'of'];
+    private const FILLER_WORDS = ['za', 'vo', 'i', 'e', 'ne', 'od', 'so', 'na', 'per', 'me', 'nga', 'te', 'dhe', 'the', 'for', 'and', 'with', 'of'];
 
     private const HAIR_WORDS = ['hair', 'kosa', 'kosata', 'floke', 'flok', 'flokesh', 'flokeve', 'floket'];
 
@@ -41,11 +41,13 @@ final class SearchWords
         'aktivator' => ['activator'], 'aktivizue' => ['activator'],
         'rusil' => ['bleach', 'lightener'], 'odbojuv' => ['bleach', 'lightener'], 'belil' => ['bleach', 'lightener'],
         'blans' => ['bleach', 'lightener'], 'zbardh' => ['bleach', 'lightener'],
-        'stiliz' => ['styling'], 'stilim' => ['styling'],
+        'stilizir' => ['styling'], 'stilim' => ['styling'],
         'pena' => ['foam', 'mousse'], 'skum' => ['foam', 'mousse'],
         'krem' => ['cream'],
         'komplet' => ['set'], 'setov' => ['set'], 'sete' => ['set'],
         'filer' => ['filler'],
+        'heqes' => ['de color'],
+        'drug' => ['other'], 'tjera' => ['other'],
         'tonir' => ['toner'],
         'cetk' => ['brush'], 'furc' => ['brush'],
         // Ingredients

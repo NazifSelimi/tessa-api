@@ -56,6 +56,52 @@ class FindProductsTest extends TestCase
     }
 
     #[Test]
+    public function every_category_name_shown_in_the_shop_finds_that_category(): void
+    {
+        // The names shoppers see (categoryNames in the shop's mk.json and shq.json).
+        $shown = [
+            'Боја за коса' => 'Hair Color',
+            'Шампон' => 'Shampoo',
+            'Маска' => 'Mask',
+            'Активатор' => 'Activator',
+            'Спреј' => 'Spray',
+            'Флуид' => 'Fluid',
+            'Лосион' => 'Lotion',
+            'Русило и одбојување' => 'Bleach and De Color',
+            'Тестер' => 'Tester',
+            'Филер' => 'Filler',
+            'Маска во боја' => 'Color Mask',
+            'Стилизирање' => 'Styling',
+            'Хидроген' => 'Hydrogen Peroxide',
+            'Регенератор' => 'Conditioner',
+            'Сетови' => 'Sets',
+            'Друго' => 'Other',
+            'Ngjyrë flokësh' => 'Hair Color',
+            'Shampo' => 'Shampoo',
+            'Maskë' => 'Mask',
+            'Aktivizues' => 'Activator',
+            'Sprej' => 'Spray',
+            'Fluid' => 'Fluid',
+            'Locion' => 'Lotion',
+            'Zbardhues dhe heqës ngjyre' => 'Bleach and De Color',
+            'Tester' => 'Tester',
+            'Filler' => 'Filler',
+            'Maskë me ngjyrë' => 'Color Mask',
+            'Stilim' => 'Styling',
+            'Oksidant' => 'Hydrogen Peroxide',
+            'Balsam' => 'Conditioner',
+            'Sete' => 'Sets',
+            'Të tjera' => 'Other',
+        ];
+
+        foreach ($shown as $label => $category) {
+            $this->product('QA ' . md5($category), 'QA brand', $category);
+            $names = collect($this->getJson('/api/v1/products?perPage=500&search=' . urlencode($label))->assertOk()->json('data'))->pluck('name');
+            $this->assertContains('QA ' . md5($category), $names, "$label should find $category");
+        }
+    }
+
+    #[Test]
     public function brand_names_match_in_cyrillic_and_with_a_doubled_letter(): void
     {
         $this->product('QA Gentle Wash', 'Fanola', 'Shampoo');
