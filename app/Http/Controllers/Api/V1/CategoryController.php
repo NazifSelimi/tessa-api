@@ -16,9 +16,6 @@ class CategoryController extends Controller
 
     public function index(Request $request)
     {
-        $viewer = ApiUserResolver::fromRequest($request);
-        $isAdmin = $viewer !== null && (int) $viewer->role === 1;
-
-        return ApiResponse::ok($this->categoryService->listAll($isAdmin));
+        return ApiResponse::ok($this->categoryService->listAll(ApiUserResolver::fromRequest($request)));
     }
 }

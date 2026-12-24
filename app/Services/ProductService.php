@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\User;
+use App\Support\SearchWords;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Builder;
 use Exception;
@@ -403,18 +404,22 @@ class ProductService
     /**
      * Every word must match the product name, its brand or its category, so
      * "7.1 fanola" finds Fanola's 7.1 shade and "mask botugen" finds the mask.
+     * Macedonian and Albanian words also match their English catalogue word.
      */
     private function applySearch(Builder $query, string $text): void
     {
-        $words = array_slice(preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6);
+        foreach (SearchWords::parse($text) as $alternatives) {
+            $patterns = array_map(fn (string $word) => '%' . addcslashes($word, '%_\\') . '%', $alternatives);
+            $anyOf = fn (string $column) => function (Builder $match) use ($patterns, $column) {
+                foreach ($patterns as $pattern) {
+                    $match->orWhere($column, 'like', $pattern);
+                }
+            };
 
-        foreach ($words as $word) {
-            $like = '%' . addcslashes($word, '%_\\') . '%';
-            $query->where(function (Builder $match) use ($like) {
-                $match->where('products.name', 'like', $like)
-                    ->orWhereHas('brand', fn (Builder $brand) => $brand->where('name', 'like', $like))
-                    ->orWhereHas('category', fn (Builder $category) => $category->where('name', 'like', $like));
-            });
+            $query->where(fn (Builder $match) => $match
+                ->where($anyOf('products.name'))
+                ->orWhereHas('brand', fn (Builder $brand) => $brand->where($anyOf('name')))
+                ->orWhereHas('category', fn (Builder $category) => $category->where($anyOf('name'))));
         }
     }
 

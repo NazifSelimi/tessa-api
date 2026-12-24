@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Category;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 class CategoryService
 {
@@ -11,15 +13,18 @@ class CategoryService
 
     /**
      * List categories ordered by name. Non-admins do not see the review category.
+     * productCount is what this viewer can buy, so the shop can leave out empty ones.
      */
-    public function listAll(bool $includeInternal = true)
+    public function listAll(?User $viewer = null)
     {
         return Category::orderBy('name')
-            ->when(! $includeInternal, fn ($q) => $q->where('name', '!=', self::REVIEW_CATEGORY))
+            ->when(! $viewer?->isAdmin(), fn ($q) => $q->where('name', '!=', self::REVIEW_CATEGORY))
+            ->withCount(['products as products_count' => fn (Builder $products) => $products->availableTo($viewer)])
             ->get()
             ->map(fn (Category $category) => [
                 'id' => $category->id,
                 'name' => $category->name,
+                'productCount' => (int) $category->products_count,
                 'createdAt' => $category->created_at,
                 'updatedAt' => $category->updated_at,
             ]);
